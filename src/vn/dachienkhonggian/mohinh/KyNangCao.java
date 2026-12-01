@@ -1,0 +1,35 @@
+package vn.dachienkhonggian.mohinh;
+import java.awt.*;
+import java.awt.geom.AffineTransform;
+
+/** Đạn xoáy nước của kỹ năng E; hướng phần lõm về phía chiến cơ. */
+public class KyNangCao {
+    // Vị trí, tuổi và góc xoay; kích thước/tốc độ giữ nguyên trong suốt projectile.
+    private double x,y; private int age; private static final int SPEED=9,MAX_AGE=100,SIZE=72;
+    private double angle;
+    private final Rectangle bounds=new Rectangle();
+    /** Tạo kỹ năng tại vị trí bắn và hướng ban đầu theo vị trí người chơi. */
+    public KyNangCao(int x,int y,int ignoredLane,NguoiChoi player){this.x=x;this.y=y;aimAt(player);}
+    /** Tiến projectile lên trên và cập nhật góc nhìn theo vị trí chiến cơ. */
+    public void move(NguoiChoi player){y-=SPEED;age++;aimAt(player);}
+    /** Tính góc từ tâm sprite tới tâm chiến cơ. */
+    private void aimAt(NguoiChoi player){
+        double centerX=x+SIZE/2.0,centerY=y+SIZE/2.0;
+        double playerX=player.getX()+39,playerY=player.getY()+30;
+        angle=Math.atan2(playerY-centerY,playerX-centerX);
+    }
+    /** Kiểm tra giới hạn thời gian tồn tại hoặc khi projectile đã ra khỏi màn. */
+    public boolean done(){return age>=MAX_AGE||y<-SIZE;}
+    /** Cung cấp vị trí cho kiểm tra va chạm và vẽ projectile. */
+    public int getX(){return (int)x;} public int getY(){return (int)y;}
+    /** Trả về vùng va chạm hình vuông giữ nguyên kích thước gameplay. */
+    public Rectangle getBounds(){bounds.setBounds((int)x,(int)y,SIZE,SIZE);return bounds;}
+    /** Sát thương cố định của một lượt kỹ năng Cào. */
+    public int getDamage(){return 350;}
+    /** Vẽ hào quang và sprite đã xoay mà không thay đổi ảnh gốc. */
+    public void draw(Graphics g){Graphics2D g2=(Graphics2D)g;Composite oldComposite=g2.getComposite();AffineTransform oldTransform=g2.getTransform();g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
+        float alpha=Math.min(1f,Math.min(age/5f,(MAX_AGE-age)/10f));g2.setComposite(AlphaComposite.getInstance(AlphaComposite.SRC_OVER,Math.max(0,alpha)));
+        g2.setColor(new Color(35,205,255,75));g2.fillOval((int)x-8,(int)y-5,SIZE+16,SIZE+16);
+        g2.rotate(angle,x+SIZE/2.0,y+SIZE/2.0);
+        TaiNguyenAnh.draw(g2,"vortex.png",(int)x,(int)y,SIZE,SIZE);g2.setComposite(oldComposite);g2.setTransform(oldTransform);}
+}

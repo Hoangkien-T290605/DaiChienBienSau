@@ -1,0 +1,4 @@
+Manifest-Version: 1.0
+Main-Class: KhoiDong
+Class-Path: ../lib/sqlite-jdbc-3.50.1.0.jar
+

@@ -1,0 +1,11 @@
+bin/
+*.class
+*.db
+*.sqlite
+*.sqlite3
+.settings/
+.metadata/
+Releases/
+*.log
+*.tmp
+Releases/
