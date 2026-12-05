@@ -13,12 +13,19 @@ public class CauHinhUngDung {
 
     // Tốc độ, thời gian bất tử, nhịp bắn và thông số rơi/hút vật phẩm.
     public static final int PLAYER_SPEED_PX_PER_SECOND = 300;
+    public static final int PLAYER_BOOST_SPEED_PX_PER_SECOND = 600;
     public static final int PLAYER_BOOST_MULTIPLIER = 2;
+    public static final int PLAYER_BOOST_DURATION_MS = 30000;
     public static final int PLAYER_HIT_INVULNERABILITY_MS = 1000;
     public static final int PLAYER_HIT_BLINK_MS = 800;
     // Bảo vệ sau hồi sinh giữ chiến cơ an toàn trong 10 giây.
     public static final int PLAYER_RESPAWN_INVULNERABILITY_MS = 10000;
     public static final int PLAYER_SHOOT_INTERVAL_MS = 250;
+    public static final int MAX_ACTIVE_ENEMY_BULLETS = 48;
+    public static final int MAX_ENEMY_BULLET_POOL_SIZE = 48;
+    public static final int ENEMY_SHOT_TURN_INITIAL_DELAY_MS = 850;
+    public static final int ENEMY_SHOT_TURN_LEVEL_REDUCTION_MS = 35;
+    public static final int ENEMY_SHOT_TURN_MIN_DELAY_MS = 550;
     public static final int ITEM_LIFETIME_MS = 2000;
     public static final int MAGNET_DURATION_MS = 60000;
     public static final int MAGNET_RADIUS_PX = 150;

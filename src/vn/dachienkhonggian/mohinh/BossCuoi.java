@@ -46,12 +46,18 @@ public class BossCuoi {
     public boolean nhanSatThuong(){return nhanSatThuong(100);}
     public boolean nhanSatThuong(int damage){mau=Math.max(0,mau-damage);phase=getPhase();return mau==0;}
 
-    /** Kiểm tra và cập nhật thời điểm tấn công kế tiếp theo giai đoạn. */
+    /** Kiểm tra thời điểm bắn mà không tiêu thụ lượt nếu volley phải chờ chỗ. */
+    public boolean canAttack(long now){
+        return now-lanBanCuoi>=attackCooldown();
+    }
+    public void markAttack(long now){lanBanCuoi=now;}
+    private long attackCooldown(){return phase==1?2200L:(phase==2?1900L:1700L);}
+
+    /** Tương thích với các caller cũ cần kiểm tra và đánh dấu cùng lúc. */
     public boolean denLuotBan(long now){
-        // Giai đoạn sau khó hơn nhưng vẫn có khoảng nghỉ giữa từng đợt tấn công.
-        long cd=phase==1?2200L:(phase==2?1900L:1700L);
-        if(now-lanBanCuoi>=cd){lanBanCuoi=now;return true;}
-        return false;
+        if(!canAttack(now))return false;
+        markAttack(now);
+        return true;
     }
 
     public int getAttackPhase(){return phase;}

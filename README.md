@@ -14,7 +14,7 @@
 
 ## Chiến cơ
 
-Chiến cơ dùng sprite `player.png`, di chuyển bằng phím mũi tên với tốc độ cơ bản 300 px/giây. Giữ SPACE để bắn mỗi 0,25 giây. Vũ khí có tối đa ba làn; mỗi làn gây 100 sát thương, hoặc 200 khi hiệu ứng đạn vàng đang bật.
+Chiến cơ dùng sprite `player.png`, mặc định di chuyển bằng phím mũi tên với tốc độ cơ bản 300 px/giây. Chế độ chuột di chuyển tới vị trí con trỏ theo delta time, giới hạn tốc độ ở 300 px/giây hoặc 600 px/giây khi có hiệu ứng Tốc, và giới hạn trong vùng chơi. Giữ SPACE để bắn mỗi 0,25 giây; có thể gán bắn bằng một phím hoặc chuột trái/phải, hoặc bật tự động bắn. Vũ khí có tối đa ba làn; mỗi làn gây 100 sát thương, hoặc 200 khi hiệu ứng đạn vàng đang bật. Khi Khiên còn hiệu lực, chiến cơ dùng sprite `player_khien.png` thay vì vẽ thêm vòng khiên. Có thể đổi các phím điều khiển trong CÀI ĐẶT → ĐIỀU CHỈNH ĐIỀU KHIỂN.
 
 ## Quái và Boss
 
@@ -27,11 +27,11 @@ Chiến cơ dùng sprite `player.png`, di chuyển bằng phím mũi tên với 
 | Sứa điện | 3.000 | 100 px/giây |
 | Vua Cá Biển Sâu | 10.000 | Thay đổi theo giai đoạn |
 
-Loại quái được mở dần từ cấp 1 đến cấp 5; các cấp tiếp theo phối hợp các loại quái đã mở. Boss có ba giai đoạn dựa trên HP: trên 6.666, từ 3.334 đến 6.666, và dưới ngưỡng đó.
+Loại quái được mở dần từ cấp 1 đến cấp 5; các cấp tiếp theo phối hợp các loại quái đã mở. Quái bắn luân phiên với khoảng nghỉ từ 850 ms ở cấp thấp đến 550 ms ở cấp cao; tổng đạn quái/Boss đang tồn tại được giới hạn ở 48 viên và các volley chỉ được tạo khi đủ chỗ. Boss có ba giai đoạn dựa trên HP: trên 6.666, từ 3.334 đến 6.666, và dưới ngưỡng đó; các kiểu tấn công đặc trưng của Boss vẫn được giữ nguyên.
 
 ## Kỹ năng
 
-Q dùng Khiên chặn tối đa hai lần trúng đòn, hồi chiêu 60 giây. W tăng tốc gấp đôi trong 30 giây; hồi chiêu 15 giây bắt đầu sau khi hiệu lực kết thúc. E phóng xoáy nước gây 350 sát thương, hồi chiêu 20 giây. Vật phẩm kỹ năng bổ sung lượt dùng.
+Mặc định Q dùng Khiên chặn tối đa hai lần trúng đòn, hồi chiêu 60 giây. W tăng tốc gấp đôi trong 30 giây; hồi chiêu 15 giây bắt đầu sau khi hiệu lực kết thúc. E phóng xoáy nước gây 350 sát thương, hồi chiêu 20 giây. Phím của từng kỹ năng có thể gán riêng; vật phẩm kỹ năng bổ sung lượt dùng.
 
 ## Vật phẩm
 
@@ -41,17 +41,16 @@ Quái có thể rơi tăng làn đạn, Khiên, Tốc độ, Cào, Sao, Nam châ
 
 | Phím | Chức năng |
 |---|---|
-| Mũi tên | Di chuyển |
-| SPACE | Bắn |
-| Q / W / E | Dùng Khiên / Tốc độ / Cào |
+| Mũi tên | Di chuyển mặc định |
+| SPACE | Bắn mặc định |
+| Q / W / E | Dùng Khiên / Tốc độ / Cào mặc định |
 | P hoặc ESC | Tạm dừng / tiếp tục |
 | Nút THOÁT GAME khi tạm dừng | Trở về menu chính, không đóng ứng dụng |
 | R | Chơi lại sau khi kết thúc |
 | M | Trở về menu sau khi kết thúc |
-| F11 | Bật/tắt toàn màn hình |
+| F11 | Bật/tắt toàn màn hình thực sự |
 
-Trong menu, dùng mũi tên để chọn, ENTER/SPACE để xác nhận hoặc nhấp chuột. ESC trở về menu chính từ bảng xếp hạng hoặc hướng dẫn.
-Chọn THOÁT GAME từ khung tạm dừng sẽ kết thúc màn hiện tại và trở về menu; ván mới được khởi tạo sạch khi chọn BẮT ĐẦU, còn dữ liệu bảng xếp hạng được giữ nguyên.
+Trong menu chính có bốn lựa chọn BẮT ĐẦU, BẢNG XẾP HẠNG, CÀI ĐẶT và THOÁT. HƯỚNG DẪN nằm trong CÀI ĐẶT. Phím bắn, kỹ năng, di chuyển và hai công tắc được lưu tại `%APPDATA%\DaiChienBienSau\controls.properties`. Chọn THOÁT sẽ hỏi xác nhận và đóng ứng dụng khi chọn ĐỒNG Ý; HỦY giữ nguyên menu. Nút THOÁT GAME trong màn hình tạm dừng chỉ kết thúc màn hiện tại và trở về menu.
 
 ## Cấu trúc dự án
 
@@ -80,18 +79,9 @@ DaiChienBienSau/
 ```
 
 ## Chạy game trên Windows
+Cần cài Java 17 trở lên. Người chơi chỉ cần nhấp đúp `DaiChienBienSau.jar` ở thư mục gốc dự án. JAR chứa class ứng dụng, tài nguyên hình ảnh và SQLite JDBC; SQLite đọc/ghi database bên ngoài JAR tại `diem_cao_tro_choi.db` khi chạy từ thư mục dự án.
 
-Cần cài Java 17 trở lên để chạy source hoặc JAR. Nhấp đúp `LaunchGame.vbs` hoặc `run-game.bat`: nếu JAR phát triển mới hơn JAR bên trong app-image, launcher chạy JAR mới bằng `javaw` để tránh mở nhầm gói EXE cũ; nếu app-image đã cập nhật hoặc JAR phát triển không mới hơn, launcher chạy `Releases/DaiChienBienSau/DaiChienBienSau.exe` cùng Java Runtime đi kèm. Nếu chưa có gói app-image, launcher kiểm tra Java và SQLite rồi chạy JAR. JAR chứa các asset trong classpath; manifest của JAR phát triển tham chiếu SQLite bằng đường dẫn tương đối `../lib/sqlite-jdbc-3.50.1.0.jar`.
-
-Để tạo EXE và runtime độc lập trên Windows bằng JDK (cần `JAVA_HOME` trỏ tới JDK), chạy:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\build-package.ps1
-```
-
-Gói dạng app-image được tạo tại `Releases/DaiChienBienSau/`; chạy `DaiChienBienSau.exe` bên trong thư mục này hoặc dùng launcher ở thư mục gốc. Đây là thư mục ứng dụng hoàn chỉnh, gồm runtime và SQLite JDBC, không phải một EXE đơn lẻ có thể tách khỏi các file bên cạnh. Bản đóng gói lưu điểm tại `%APPDATA%\DaiChienBienSau\diem_cao_tro_choi.db`; nếu đây là lần chạy đầu, dữ liệu database hiện tại được sao chép vào đó. Việc chuyển thư mục app-image không làm thay đổi vị trí dữ liệu người dùng. Bộ runtime được tạo cho kiến trúc Windows của máy build; chưa xác nhận trên máy Windows sạch hoặc máy khác kiến trúc.
-
-Shortcut `Đại Chiến Biển Sâu` trên Desktop mở `LaunchGame.vbs` bằng Windows Script Host và dùng `Bieu_tuong_game.ico`. Nếu chuyển thư mục dự án sang vị trí khác, cập nhật Target và Start in của shortcut; launcher bên trong thư mục vẫn tự xác định đường dẫn dựa trên vị trí của nó.
+Các file trong `Releases/` chỉ là bản phát hành/archive cũ và không phải file khởi chạy bắt buộc.
 
 ## Biên dịch source
 
@@ -101,11 +91,11 @@ Mở PowerShell tại thư mục dự án và chạy:
 powershell -ExecutionPolicy Bypass -File .\build-game.ps1
 ```
 
-Lệnh này biên dịch toàn bộ Java source trong `src/` với API/bytecode Java 17, sao chép asset vào `bin/assets/` và tạo `Releases/DaiChienBienSau.jar` với Main-Class cùng classpath SQLite trong `DaiChienBienSau.mf`. Để chạy lớp vừa biên dịch hoặc JAR, giữ thư mục dự án làm working directory:
+Lệnh này biên dịch toàn bộ Java source trong `src/` với API/bytecode Java 17, sao chép asset vào `bin/assets/` và tạo cả JAR phát hành trong `Releases/` lẫn `DaiChienBienSau.jar` tại thư mục gốc. JAR gốc là file tự chứa và không dùng `Class-Path` bên ngoài. Để chạy lớp vừa biên dịch hoặc JAR, giữ thư mục dự án làm working directory:
 
 ```powershell
 java -cp '.\bin;.\lib\*' KhoiDong
-java -jar .\Releases\DaiChienBienSau.jar
+java -jar .\DaiChienBienSau.jar
 ```
 
 Để tạo lại ICO nhiều kích thước từ `src/assets/Bieu_tuong_game.png`, chạy `powershell -ExecutionPolicy Bypass -File .\build-icon.ps1`. Kích thước ICO gồm 16, 24, 32, 48, 64, 128 và 256 px.

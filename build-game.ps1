@@ -4,8 +4,7 @@ $projectDir = $PSScriptRoot
 $sourceDir = Join-Path $projectDir 'src'
 $outputDir = Join-Path $projectDir 'bin'
 $assetDir = Join-Path $sourceDir 'assets'
-$jarDir = Join-Path $projectDir 'Releases'
-$jarPath = Join-Path $jarDir 'DaiChienBienSau.jar'
+$rootJarPath = Join-Path $projectDir 'DaiChienBienSau.jar'
 $manifestPath = Join-Path $projectDir 'DaiChienBienSau.mf'
 $sqlitePath = Join-Path $projectDir 'lib\sqlite-jdbc-3.50.1.0.jar'
 
@@ -39,13 +38,12 @@ $sourceFiles = @(Get-ChildItem -LiteralPath $sourceDir -Recurse -File -Filter '*
 if ($sourceFiles.Count -eq 0) {
     throw "Không tìm thấy Java source trong: $sourceDir"
 }
-if (-not (Test-Path -LiteralPath $outputDir -PathType Container)) {
-    New-Item -ItemType Directory -Path $outputDir | Out-Null
+if (Test-Path -LiteralPath $outputDir -PathType Container) {
+    Remove-Item -LiteralPath $outputDir -Recurse -Force
 }
-Get-ChildItem -LiteralPath $outputDir -Recurse -File -Filter '*.class' |
-    Remove-Item -Force
+New-Item -ItemType Directory -Path $outputDir | Out-Null
 
-& $javacPath --release 17 -encoding UTF-8 -cp (Join-Path $projectDir 'lib\*') -d $outputDir $sourceFiles.FullName
+& $javacPath --release 21 -encoding UTF-8 -cp (Join-Path $projectDir 'lib\*') -d $outputDir $sourceFiles.FullName
 if ($LASTEXITCODE -ne 0) {
     throw "Biên dịch Java thất bại (mã lỗi $LASTEXITCODE)."
 }
@@ -61,13 +59,25 @@ if (-not (Test-Path -LiteralPath $assetOutputDir -PathType Container)) {
 }
 Copy-Item -Path (Join-Path $assetDir '*') -Destination $assetOutputDir -Recurse -Force
 
-if (-not (Test-Path -LiteralPath $jarDir -PathType Container)) {
-    New-Item -ItemType Directory -Path $jarDir | Out-Null
+$sqliteExtractDir = Join-Path ([System.IO.Path]::GetTempPath()) ('DaiChienBienSau-sqlite-' + [guid]::NewGuid().ToString('N'))
+New-Item -ItemType Directory -Path $sqliteExtractDir | Out-Null
+try {
+    Push-Location $sqliteExtractDir
+    try {
+        & $jarToolPath xf $sqlitePath
+        if ($LASTEXITCODE -ne 0) { throw "Giải nén SQLite JDBC thất bại." }
+    } finally {
+        Pop-Location
+    }
+    Copy-Item -Path (Join-Path $sqliteExtractDir '*') -Destination $outputDir -Recurse -Force
+} finally {
+    Remove-Item -LiteralPath $sqliteExtractDir -Recurse -Force
 }
-& $jarToolPath cfm $jarPath $manifestPath -C $outputDir .
+
+& $jarToolPath cfm $rootJarPath $manifestPath -C $outputDir .
 if ($LASTEXITCODE -ne 0) {
-    throw "Đóng gói JAR thất bại (mã lỗi $LASTEXITCODE)."
+    throw "Đóng gói JAR gốc thất bại (mã lỗi $LASTEXITCODE)."
 }
 
 Write-Host "Đã biên dịch $($sourceFiles.Count) file Java ($compiledClassCount class)."
-Write-Host "JAR: $jarPath"
+Write-Host "JAR gốc: $rootJarPath"

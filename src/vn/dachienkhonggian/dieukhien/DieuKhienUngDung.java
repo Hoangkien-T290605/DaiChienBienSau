@@ -43,7 +43,7 @@ public class DieuKhienUngDung {
         frame.setMinimumSize(new Dimension(960, 540));
         frame.setSize(CauHinhUngDung.WINDOW_WIDTH, CauHinhUngDung.WINDOW_HEIGHT);
         frame.setLocationRelativeTo(null);
-        frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+        frame.setExtendedState(JFrame.NORMAL);
         frame.setDefaultCloseOperation(WindowConstants.DO_NOTHING_ON_CLOSE);
         frame.addWindowListener(new WindowAdapter(){
             @Override public void windowClosing(WindowEvent e){shutdown();}
@@ -61,32 +61,46 @@ public class DieuKhienUngDung {
 
     /** Chuyển giữa chế độ toàn màn hình và kích thước cửa sổ trước đó. */
     private void toggleFullscreen(){
+        GraphicsDevice device=GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
         if(!fullscreen){
             windowedBounds = frame.getBounds();
             frame.dispose();
             frame.setUndecorated(true);
             frame.setResizable(false);
-            GraphicsDevice gd = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
-            if(gd.isFullScreenSupported()) gd.setFullScreenWindow(frame);
-            else frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+            if(device.isFullScreenSupported()){
+                device.setFullScreenWindow(frame);
+            }else{
+                frame.setBounds(device.getDefaultConfiguration().getBounds());
+            }
+            frame.setVisible(true);
             fullscreen = true;
         } else {
-            GraphicsDevice gd = GraphicsEnvironment.getLocalGraphicsEnvironment().getDefaultScreenDevice();
-            if(gd.getFullScreenWindow()==frame) gd.setFullScreenWindow(null);
+            if(device.getFullScreenWindow()==frame) device.setFullScreenWindow(null);
             frame.dispose();
             frame.setUndecorated(false);
             frame.setResizable(true);
+            frame.setExtendedState(JFrame.NORMAL);
             if(windowedBounds!=null) frame.setBounds(windowedBounds);
-            else frame.setExtendedState(JFrame.MAXIMIZED_BOTH);
+            else{
+                frame.setSize(CauHinhUngDung.WINDOW_WIDTH,CauHinhUngDung.WINDOW_HEIGHT);
+                frame.setLocationRelativeTo(null);
+            }
             frame.setVisible(true);
+            fullscreen = false;
         }
+        if(titleScreen!=null)titleScreen.setFullscreenEnabled(fullscreen);
     }
 
     /** Dừng màn hình cũ và hiển thị menu chính. */
     private void showTitleScreen(){
-        clearCurrentScreen();
-        titleScreen = new GiaoDienManHinhChinh();
-        titleScreen.setExitGameAction(this::shutdown);
+        clearGameScreen();
+        if(titleScreen==null){
+            titleScreen = new GiaoDienManHinhChinh();
+            titleScreen.setExitGameAction(this::shutdown);
+            titleScreen.setToggleFullscreenAction(this::toggleFullscreen);
+        }
+        titleScreen.setFullscreenEnabled(fullscreen);
+        titleScreen.showMainMenu();
         frame.setContentPane(titleScreen);
         refreshScreenContent();
         titleScreen.requestFocusInWindow();
@@ -94,16 +108,15 @@ public class DieuKhienUngDung {
 
     /** Tạo màn chơi mới và gắn hành động thoát ứng dụng. */
     private void showGameScreen(){
-        clearCurrentScreen();
+        clearGameScreen();
         gameView = new GiaoDienTroChoi();
         frame.setContentPane(gameView);
         refreshScreenContent();
         gameView.requestFocusInWindow();
     }
 
-    /** Dừng timer của màn hình trước khi gỡ nó khỏi cửa sổ. */
-    private void clearCurrentScreen(){
-        if(titleScreen!=null){ titleScreen.stopAnimation(); frame.remove(titleScreen); titleScreen=null; }
+    /** Dừng và gỡ duy nhất màn gameplay cũ, không tạo lại menu. */
+    private void clearGameScreen(){
         if(gameView!=null){ gameView.stopGameTimer(); frame.remove(gameView); gameView=null; }
     }
 
@@ -131,6 +144,14 @@ public class DieuKhienUngDung {
 
     /** Dừng timer, đóng cửa sổ rồi kết thúc tiến trình. */
     public void shutdown(){
+        if(frame!=null){
+            Object[] options={"ĐỒNG Ý","HỦY"};
+            int choice=JOptionPane.showOptionDialog(frame,
+                    "Bạn có chắc chắn muốn thoát trò chơi?","Xác nhận thoát",
+                    JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE,
+                    null,options,options[1]);
+            if(choice!=0)return;
+        }
         if(gameStateMonitor!=null) gameStateMonitor.stop();
         if(titleScreen!=null) titleScreen.stopAnimation();
         if(gameView!=null) gameView.stopGameTimer();

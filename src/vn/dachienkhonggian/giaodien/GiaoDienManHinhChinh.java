@@ -3,6 +3,7 @@ package vn.dachienkhonggian.giaodien;
 import vn.dachienkhonggian.mohinh.DiemCao;
 import vn.dachienkhonggian.dieuphoi.TrinhDieuPhoiManHinhChinh;
 import vn.dachienkhonggian.mohinh.TaiNguyenAnh;
+import vn.dachienkhonggian.dieukhien.CauHinhDieuKhien;
 import java.awt.*;
 import java.awt.event.*;
 import javax.swing.*;
@@ -20,23 +21,22 @@ import java.awt.geom.RoundRectangle2D;
 public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     // Presenter giữ trạng thái lựa chọn và chuyển các lệnh menu thành hành động.
     private TrinhDieuPhoiManHinhChinh presenter;
-    private boolean showingMainMenu=true, showingHighScores=false;
+    private boolean showingMainMenu=true, showingHighScores=false, showingSettings=false, showingControls=false;
     private List<DiemCao> highScores;
-    // Timer chỉ phục vụ nhịp sáng menu và lớp phủ chuyển trang; được dừng khi rời màn hình.
-    private Timer animationTimer;
     private final BufferedImage menuBackground=TaiNguyenAnh.get("Backgroud_Modau.png");
     // Chỉ số mục đang rê chuột, nhấn chuột hoặc được giữ để hoàn tất thao tác nhấn-thả.
     private int hoveredOption=-1;
     private int pressedOption=-1;
     private int armedOption=-1;
-    private int transitionAlpha=180;
-    private float glowPulse;
     private Runnable exitGameAction;
+    private Runnable toggleFullscreenAction;
+    private boolean fullscreenEnabled;
+    private int waitingControl=-1;
 
     // Hệ tọa độ thiết kế chuẩn; nội dung được co giãn đồng đều theo panel thực tế.
     private static final int W=1280,H=720;
-    private static final int BUTTON_X=420, BUTTON_Y=310;
-    private static final int BUTTON_WIDTH=440, BUTTON_HEIGHT=48, BUTTON_STEP=58;
+    private static final int BUTTON_X=420, BUTTON_Y=300;
+    private static final int BUTTON_WIDTH=440, BUTTON_HEIGHT=54, BUTTON_STEP=66;
     // Mỗi nút có sắc độ riêng nhưng cùng nền xanh biển để giữ thống nhất thị giác.
     private static final Color[] BUTTON_ACCENTS={
         new Color(90,238,226), new Color(235,207,146),
@@ -56,7 +56,6 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         setupView();
         presenter=new TrinhDieuPhoiManHinhChinh();
         presenter.setView(this);
-        startAnimation();
     }
 
     /** Đặt kích thước chuẩn, nhận phím và gắn tương tác chuột cho các nút. */
@@ -67,10 +66,30 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         addKeyListener(this);
         addMouseListener(new MouseAdapter(){
             @Override public void mousePressed(MouseEvent e){
-                if(!showingMainMenu)return;
                 requestFocusInWindow();
                 int[] point=toWorld(e.getX(),e.getY());
                 if(point==null)return;
+                if(showingControls&&waitingControl==10){
+                    String conflict=CauHinhDieuKhien.getInstance().assignMouseShoot(e.getButton());
+                    if(conflict==null){
+                        CauHinhDieuKhien.getInstance().save();
+                        waitingControl=-1;
+                        repaint();
+                    }else{
+                        showBindingError(conflict);
+                    }
+                    e.consume();
+                    return;
+                }
+                if(showingSettings){
+                    handleSettingsClick(point[0],point[1]);
+                    return;
+                }
+                if(showingControls){
+                    handleControlClick(point[0],point[1]);
+                    return;
+                }
+                if(!showingMainMenu)return;
                 for(int i=0;i<4;i++){
                     if(menuOptionBounds(i).contains(point[0],point[1])){
                         armedOption=i;
@@ -108,26 +127,6 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         });
     }
 
-    /**
-     * Cập nhật nhịp sáng rất nhẹ khi có mục được rê/chọn và giảm dần lớp phủ
-     * chuyển cảnh; timer không chạy mô phỏng gameplay.
-     */
-    private void startAnimation(){
-        animationTimer=new Timer(40,e->{
-            boolean needsRepaint=false;
-            if(transitionAlpha>0){
-                transitionAlpha=Math.max(0,transitionAlpha-24);
-                needsRepaint=true;
-            }
-                if(showingMainMenu&&(hoveredOption>=0||presenter.getSelectedOption()>=0)){
-                    glowPulse=(float)(0.5+0.5*Math.sin(System.nanoTime()/2_600_000_000.0));
-                needsRepaint=true;
-            }
-            if(needsRepaint)repaint();
-        });
-        animationTimer.start();
-    }
-
     /** Vẽ background trước, sau đó co giãn nội dung theo vùng hiển thị. */
     @Override protected void paintComponent(Graphics g){
         super.paintComponent(g);
@@ -141,9 +140,8 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         drawOcean(g2);
         if(showingMainMenu)drawMainMenu(g2);
         else if(showingHighScores)drawHighScoresScreen(g2);
-        else drawInstructionsScreen(g2);
-        if(transitionAlpha>0)g2.setColor(new Color(0,5,25,transitionAlpha));
-        if(transitionAlpha>0)g2.fillRect(0,0,W,H);
+        else if(showingSettings)drawSettingsScreen(g2);
+        else if(showingControls)drawControlsScreen(g2);
         g2.dispose();
     }
 
@@ -162,19 +160,13 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     }
 
 
-    /** Vẽ bốn nút viên nang và khung phím; logo/chiến cơ giữ nguyên trong ảnh nền. */
+    /** Vẽ menu chính công nghệ gồm đúng bốn nút góc cắt. */
     private void drawMainMenu(Graphics2D g){
         String[] options=presenter.getMenuOptions();
         int selected=presenter.getSelectedOption();
         for(int i=0;i<options.length;i++){
             drawMenuButton(g,i,menuOptionBounds(i),options[i],i==selected,i==hoveredOption,i==pressedOption);
         }
-
-        g.setColor(new Color(2,15,45,210));g.fillRoundRect(420,637,440,55,18,18);
-        g.setColor(new Color(100,205,255,210));g.drawRoundRect(420,637,440,55,18,18);
-        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,13));
-        center(g,"↑ ↓ Chọn     ENTER / SPACE Bắt đầu",W/2,660);
-        center(g,"ESC Quay lại",W/2,680);
     }
 
     /**
@@ -189,7 +181,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
 
         Color accent=BUTTON_ACCENTS[index];
         boolean active=selected||hovered;
-        int pulse=active?(int)(7+9*glowPulse):0;
+        int pulse=active?12:0;
         Shape silhouette=buttonShape(bounds);
 
         // Bóng lệch thấp tạo chiều sâu mà không làm nút giống một khung cứng.
@@ -296,8 +288,18 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     }
 
     private Shape buttonShape(Rectangle bounds){
-        return new RoundRectangle2D.Double(bounds.x,bounds.y,bounds.width,bounds.height,
-                bounds.height,bounds.height);
+        int c=18;
+        Path2D shape=new Path2D.Double();
+        shape.moveTo(bounds.x+c,bounds.y);
+        shape.lineTo(bounds.x+bounds.width-c,bounds.y);
+        shape.lineTo(bounds.x+bounds.width,bounds.y+c);
+        shape.lineTo(bounds.x+bounds.width,bounds.y+bounds.height-c);
+        shape.lineTo(bounds.x+bounds.width-c,bounds.y+bounds.height);
+        shape.lineTo(bounds.x+c,bounds.y+bounds.height);
+        shape.lineTo(bounds.x,bounds.y+bounds.height-c);
+        shape.lineTo(bounds.x,bounds.y+c);
+        shape.closePath();
+        return shape;
     }
 
     /** Tính vùng tương tác từng mục; cùng tọa độ với hình vẽ và khoảng cách đều. */
@@ -346,59 +348,270 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         center(g,"ESC để quay lại menu chính",W/2,620);
     }
 
-    /** Vẽ hướng dẫn điều khiển và mục tiêu chơi hiện tại. */
-    private void drawInstructionsScreen(Graphics2D g){
-        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,40));center(g,"HƯỚNG DẪN CHƠI",W/2,80);
-        panel(g,300,112,680,475);
-        g.setColor(new Color(120,230,255));g.setFont(new Font("Dialog",Font.BOLD,19));g.drawString("ĐIỀU KHIỂN",345,155);
+    /** Render the settings screen with only implemented display/control actions. */
+    private void drawSettingsScreen(Graphics2D g){
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,40));center(g,"CÀI ĐẶT",W/2,82);
+        panel(g,70,105,1140,500);
+
+        g.setColor(new Color(120,230,255));g.setFont(new Font("Dialog",Font.BOLD,19));
+        g.drawString("HIỂN THỊ",110,150);
         g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,16));
-        g.drawString("Mũi tên   Di chuyển chiến cơ mèo",365,195);
-        g.drawString("SPACE   Bắn thường",365,230);
-        g.drawString("Q       Khiên     W       Tốc độ     E       Cào",365,265);
-        g.drawString("P / ESC   Tạm dừng",365,300);
-        g.setColor(new Color(255,100,180));g.setFont(new Font("Dialog",Font.BOLD,19));g.drawString("MỤC TIÊU",345,350);
-        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,16));
-        g.drawString("• Đánh bại quái biển theo từng cấp độ",365,390);
-        g.drawString("• Nhặt vật phẩm để nâng cấp chiến cơ",365,425);
-        g.drawString("• Vật phẩm đang rơi vẫn được giữ khi sang cấp",365,460);
-        g.drawString("• Vượt 10 cấp và hạ Cá Vua Biển Sâu",365,495);
-        g.drawString("• Né các đòn tấn công đặc trưng của từng quái",365,530);
-        g.setColor(new Color(255,220,95));g.setFont(new Font("Dialog",Font.BOLD,14));
-        center(g,"ESC để quay lại menu chính",W/2,570);
+        g.drawString("TOÀN MÀN HÌNH",110,188);
+        drawToggle(g,290,164,fullscreenState(),true);
+
+        g.setColor(new Color(120,230,255));g.setFont(new Font("Dialog",Font.BOLD,19));
+        g.drawString("ĐIỀU KHIỂN",110,260);
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,15));
+        g.drawString("Phím bắn • Phím di chuyển • Chuột • Tự động bắn",110,292);
+        drawActionButton(g,110,315,250,46,"MỞ ĐIỀU KHIỂN");
+
+        g.setColor(new Color(255,190,115));g.setFont(new Font("Dialog",Font.BOLD,19));
+        g.drawString("HƯỚNG DẪN",650,150);
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,14));
+        g.drawString("DI CHUYỂN  Mũi tên hoặc chuột",650,188);
+        g.drawString("TẤN CÔNG   SPACE / chuột đã gán",650,216);
+        g.drawString("KỸ NĂNG     Q Khiên • W Tốc độ • E Cào",650,244);
+        g.drawString("TẠM DỪNG    P hoặc ESC",650,272);
+        g.drawString("VẬT PHẨM    Nhặt đạn, khiên, tốc độ, cào, sao",650,300);
+        g.drawString("MỤC TIÊU    Vượt 10 cấp và hạ Cá Vua",650,328);
+        g.drawString("Chú ý: vật phẩm rơi có thể được giữ sang cấp.",650,356);
+
+        drawActionButton(g,495,520,290,48,"QUAY LẠI");
+    }
+
+    /** Render the dedicated two-column control remapping screen. */
+    private void drawControlsScreen(Graphics2D g){
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,38));center(g,"ĐIỀU CHỈNH ĐIỀU KHIỂN",W/2,70);
+        panel(g,70,92,1140,525);
+        CauHinhDieuKhien c=CauHinhDieuKhien.getInstance();
+
+        drawControlSection(g,90,110,520,175,"TẤN CÔNG",new Color(255,190,115));
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,17));
+        g.drawString("GÁN PHÍM BẮN",115,195);
+        drawBindingButton(g,350,164,220,42,10,controlShootName(c));
+        g.drawString("TỰ ĐỘNG BẮN",115,250);
+        drawToggle(g,350,226,c.isAutoShoot(),true);
+
+        drawControlSection(g,640,110,550,235,"KỸ NĂNG",new Color(120,230,255));
+        drawControlRow(g,685,950,190,190,"KHIÊN",4,c.getShield());
+        drawControlRow(g,685,950,190,236,"TỐC",5,c.getSpeed());
+        drawControlRow(g,685,950,190,282,"CÀO",6,c.getClaw());
+
+        drawControlSection(g,90,305,520,205,"DI CHUYỂN",new Color(120,230,255));
+        drawControlRow(g,115,190,150,390,"LÊN",0,c.getUp());
+        drawControlRow(g,355,440,150,390,"XUỐNG",1,c.getDown());
+        drawControlRow(g,115,190,150,450,"TRÁI",2,c.getLeft());
+        drawControlRow(g,355,440,150,450,"PHẢI",3,c.getRight());
+
+        drawControlSection(g,640,360,550,150,"",new Color(120,230,255));
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,16));
+        g.drawString("DI CHUYỂN BẰNG CHUỘT",680,420);
+        drawToggle(g,950,393,c.isMouseMovement(),false);
+
+        drawActionButton(g,375,545,250,48,"KHÔI PHỤC MẶC ĐỊNH");
+        drawActionButton(g,655,545,250,48,"QUAY LẠI");
+        if(waitingControl>=0){
+            g.setColor(new Color(255,220,95));g.setFont(new Font("Dialog",Font.BOLD,15));
+            center(g,waitingControl==10?"Nhấn phím hoặc chuột trái/phải • ESC để hủy":"Nhấn phím mới • ESC để hủy",W/2,530);
+        }
+    }
+
+    private void drawControlSection(Graphics2D g,int x,int y,int w,int h,String title,Color color){
+        g.setColor(new Color(2,18,48,175));g.fillRoundRect(x,y,w,h,18,18);
+        g.setColor(new Color(color.getRed(),color.getGreen(),color.getBlue(),130));
+        g.setStroke(new BasicStroke(1.2f));g.drawRoundRect(x,y,w,h,18,18);
+        if(!title.isEmpty()){
+            g.setColor(color);g.setFont(new Font("Dialog",Font.BOLD,19));g.drawString(title,x+22,y+32);
+        }
+    }
+
+    private void drawControlRow(Graphics2D g,int labelX,int buttonX,int buttonWidth,int y,String label,int id,int keyCode){
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,17));
+        g.drawString(label,labelX,y);
+        drawBindingButton(g,buttonX,y-30,buttonWidth,40,id,KeyEvent.getKeyText(keyCode));
+    }
+
+    private void drawBindingButton(Graphics2D g,int x,int y,int w,int h,int id,String label){
+        boolean waiting=waitingControl==id;
+        if(waiting){
+            g.setColor(new Color(255,190,75,210));g.fillRoundRect(x,y,w,h,12,12);
+            g.setColor(new Color(255,230,150));
+        }else{
+            g.setColor(new Color(8,69,105,235));g.fillRoundRect(x,y,w,h,12,12);
+            g.setColor(new Color(95,210,240));
+        }
+        g.drawRoundRect(x,y,w,h,12,12);
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,13));
+        center(g,waiting?"NHẤN PHÍM...":label,x+w/2,y+h/2+5);
+    }
+
+    private void drawActionButton(Graphics2D g,int x,int y,int w,int h,String label){
+        Polygon button=new Polygon(
+                new int[]{x+12,x+w-12,x+w,x+w,x+w-12,x+12,x,x},
+                new int[]{y,y,y+12,y+h-12,y+h,y+h,y+h-12,y+12},8);
+        g.setColor(new Color(8,69,105,235));g.fill(button);
+        g.setColor(new Color(95,210,240));g.draw(button);
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,13));
+        center(g,label,x+w/2,y+h/2+5);
+    }
+
+    private void drawToggle(Graphics2D g,int x,int y,boolean on,boolean rightColumn){
+        g.setColor(on?new Color(70,220,190):new Color(95,105,125));
+        g.fillRoundRect(x,y,90,36,18,18);
+        g.setColor(Color.WHITE);
+        g.fillOval(on?x+56:x+4,y+4,28,28);
+        g.setFont(new Font("Dialog",Font.BOLD,12));
+        g.drawString(on?"BẬT":"TẮT",x+104,y+24);
+    }
+
+    private boolean fullscreenState(){
+        return fullscreenEnabled;
+    }
+
+    private String controlShootName(CauHinhDieuKhien c){
+        if(c.getShootMouseButton()==MouseEvent.BUTTON1)return "CHUỘT TRÁI";
+        if(c.getShootMouseButton()==MouseEvent.BUTTON3)return "CHUỘT PHẢI";
+        return c.getShoot()==0?"CHƯA GÁN":KeyEvent.getKeyText(c.getShoot());
+    }
+
+    private void showBindingError(String conflict){
+        String message=conflict.startsWith("Phím này")||conflict.startsWith("Chỉ hỗ trợ")
+                ? "Không thể gán: "+conflict+"."
+                : "Phím đã được sử dụng bởi "+conflict+". Vui lòng chọn phím khác.";
+        JOptionPane.showMessageDialog(this,message,"Không thể gán phím",JOptionPane.WARNING_MESSAGE);
     }
 
     private void panel(Graphics2D g,int x,int y,int w,int h){
-        g.setColor(new Color(3,25,62,225));g.fillRoundRect(x,y,w,h,25,25);
-        g.setColor(new Color(80,190,255));g.setStroke(new BasicStroke(2));g.drawRoundRect(x,y,w,h,25,25);
+        Polygon frame=new Polygon(
+                new int[]{x+22,x+w-22,x+w,x+w,x+w-22,x+22,x,x},
+                new int[]{y,y,y+22,y+h-22,y+h,y+h,y+h-22,y+22},8);
+        g.setColor(new Color(3,25,62,225));g.fill(frame);
+        g.setColor(new Color(80,190,255));g.setStroke(new BasicStroke(2));g.draw(frame);
+    }
+
+    private void handleSettingsClick(int x,int y){
+        if(new Rectangle(290,164,194,36).contains(x,y)){
+            if(toggleFullscreenAction!=null)toggleFullscreenAction.run();
+            repaint();
+            return;
+        }
+        if(new Rectangle(110,315,250,46).contains(x,y)){showControlScreen();return;}
+        if(new Rectangle(495,520,290,48).contains(x,y)){showMainMenu();return;}
+    }
+
+    private void handleControlClick(int x,int y){
+        CauHinhDieuKhien c=CauHinhDieuKhien.getInstance();
+        if(new Rectangle(350,164,220,42).contains(x,y)){waitingControl=10;repaint();return;}
+        if(new Rectangle(350,226,194,36).contains(x,y)){c.setAutoShoot(!c.isAutoShoot());c.save();repaint();return;}
+        if(new Rectangle(950,160,190,40).contains(x,y)){waitingControl=4;repaint();return;}
+        if(new Rectangle(950,206,190,40).contains(x,y)){waitingControl=5;repaint();return;}
+        if(new Rectangle(950,252,190,40).contains(x,y)){waitingControl=6;repaint();return;}
+        if(new Rectangle(190,360,150,40).contains(x,y)){waitingControl=0;repaint();return;}
+        if(new Rectangle(440,360,150,40).contains(x,y)){waitingControl=1;repaint();return;}
+        if(new Rectangle(190,420,150,40).contains(x,y)){waitingControl=2;repaint();return;}
+        if(new Rectangle(440,420,150,40).contains(x,y)){waitingControl=3;repaint();return;}
+        if(new Rectangle(950,393,194,36).contains(x,y)){c.setMouseMovement(!c.isMouseMovement());c.save();repaint();return;}
+        if(new Rectangle(375,545,250,48).contains(x,y)){c.restoreDefaults();waitingControl=-1;repaint();return;}
+        if(new Rectangle(655,545,250,48).contains(x,y)){showSettingsScreen();repaint();return;}
     }
 
     /** Yêu cầu Swing vẽ lại để phản ánh mục được chọn mới. */
     public void updateSelectedOption(int selectedOption){repaint();}
-    /** Bắt đầu hiệu ứng mờ ngắn khi đổi giữa các trang menu. */
-    private void beginTransition(){transitionAlpha=180;repaint();}
     /** Chuyển về menu chính và phát lớp phủ chuyển cảnh ngắn. */
-    public void showMainMenu(){showingMainMenu=true;showingHighScores=false;beginTransition();}
+    public void showMainMenu(){
+        waitingControl=-1;
+        presenter.resetSubScreenStates();
+        showingMainMenu=true;
+        showingHighScores=false;
+        showingSettings=false;
+        showingControls=false;
+        repaint();
+    }
     /** Lưu danh sách cần vẽ rồi chuyển sang bảng xếp hạng. */
-    public void showHighScoresScreen(List<DiemCao> scores){highScores=scores;showingMainMenu=false;showingHighScores=true;beginTransition();}
-    /** Chuyển sang trang hướng dẫn; trạng thái trang được xác định bởi hai cờ còn lại. */
-    public void showInstructionsScreen(){showingMainMenu=false;showingHighScores=false;beginTransition();}
+    public void showHighScoresScreen(List<DiemCao> scores){
+        waitingControl=-1;
+        presenter.enterHighScoresScreen();
+        highScores=scores;
+        showingMainMenu=false;
+        showingHighScores=true;
+        showingSettings=false;
+        showingControls=false;
+        repaint();
+    }
+    /** Open the settings submenu. */
+    public void showSettingsScreen(){
+        waitingControl=-1;
+        presenter.enterSettingsScreen();
+        showingMainMenu=false;
+        showingHighScores=false;
+        showingSettings=true;
+        showingControls=false;
+        repaint();
+    }
+    /** Open the dedicated control remapping screen. */
+    public void showControlScreen(){
+        presenter.enterSettingsScreen();
+        showingSettings=false;
+        showingControls=true;
+        waitingControl=-1;
+        repaint();
+    }
     /** Dừng timer khi menu bị thay thế hoặc ứng dụng đóng. */
-    public void stopAnimation(){if(animationTimer!=null)animationTimer.stop();}
+    public void stopAnimation(){}
     /** Chuyển phím cho presenter và thực thi lệnh thoát nếu được chọn. */
     private void dispatchKey(int keyCode){
         presenter.onKeyPressed(keyCode);
-        if(presenter.isExitGame()&&exitGameAction!=null)exitGameAction.run();
+        if(presenter.isExitGame()){
+            presenter.resetExitGame();
+            if(exitGameAction!=null)exitGameAction.run();
+        }
     }
 
     /** Gắn hành động đóng ứng dụng do bộ điều khiển cửa sổ cung cấp. */
     public void setExitGameAction(Runnable action){exitGameAction=action;}
+    public void setToggleFullscreenAction(Runnable action){toggleFullscreenAction=action;}
+    public void setFullscreenEnabled(boolean enabled){fullscreenEnabled=enabled;repaint();}
     /** Cập nhật trạng thái nhấn rồi chuyển phím cho presenter để xử lý chức năng. */
     @Override public void keyPressed(KeyEvent e){
+        if(showingControls){
+            CauHinhDieuKhien c=CauHinhDieuKhien.getInstance();
+            if(waitingControl>=0){
+                if(e.getKeyCode()==KeyEvent.VK_ESCAPE){
+                    waitingControl=-1;
+                }else{
+                    CauHinhDieuKhien.Binding binding=bindingForControl(waitingControl);
+                    String conflict=c.assignKey(binding,e.getKeyCode());
+                    if(conflict!=null){showBindingError(conflict);return;}
+                    c.save();
+                    waitingControl=-1;
+                }
+                repaint();return;
+            }
+            if(e.getKeyCode()==KeyEvent.VK_ESCAPE){
+                showSettingsScreen();
+                repaint();
+                return;
+            }
+        }
         if(e.getKeyCode()==KeyEvent.VK_ENTER||e.getKeyCode()==KeyEvent.VK_SPACE){
             pressedOption=presenter.getSelectedOption();
             repaint();
         }
         dispatchKey(e.getKeyCode());
+    }
+
+    private CauHinhDieuKhien.Binding bindingForControl(int id){
+        switch(id){
+            case 0:return CauHinhDieuKhien.Binding.UP;
+            case 1:return CauHinhDieuKhien.Binding.DOWN;
+            case 2:return CauHinhDieuKhien.Binding.LEFT;
+            case 3:return CauHinhDieuKhien.Binding.RIGHT;
+            case 4:return CauHinhDieuKhien.Binding.SHIELD;
+            case 5:return CauHinhDieuKhien.Binding.SPEED;
+            case 6:return CauHinhDieuKhien.Binding.CLAW;
+            case 10:return CauHinhDieuKhien.Binding.SHOOT;
+            default:throw new IllegalArgumentException("Ô gán phím không hợp lệ: "+id);
+        }
     }
     /** Kết thúc trạng thái nhấn Enter/Space để nút trở lại hình thức bình thường. */
     @Override public void keyReleased(KeyEvent e){

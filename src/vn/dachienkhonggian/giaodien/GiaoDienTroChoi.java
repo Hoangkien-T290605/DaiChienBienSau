@@ -8,6 +8,8 @@ import java.awt.event.*;
 import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.lang.management.ManagementFactory;
+import java.awt.image.BufferedImage;
+import vn.dachienkhonggian.dieukhien.CauHinhDieuKhien;
 
 /** Thành phần Swing vẽ màn đấu, HUD, hiệu ứng và nhận thao tác người chơi. */
 public class GiaoDienTroChoi extends JPanel implements ActionListener, KeyListener {
@@ -63,10 +65,12 @@ public class GiaoDienTroChoi extends JPanel implements ActionListener, KeyListen
         setBackground(Color.BLACK);
         setFocusable(true);
         addKeyListener(this);
+        updateMouseCursor();
         addMouseListener(new MouseAdapter() {
             @Override public void mousePressed(MouseEvent e) {
                 int[] p = toWorld(e.getX(), e.getY());
                 if (p == null) return;
+                presenter.onMousePressed(e.getButton());
                 if(presenter.isPaused()){
                     Rectangle resume=getPauseResumeButton();
                     Rectangle exit=getPauseExitButton();
@@ -80,6 +84,7 @@ public class GiaoDienTroChoi extends JPanel implements ActionListener, KeyListen
                         presenter.onReturnToMenu();
                         pressedPauseButton=-1;
                     }
+
                     requestFocusInWindow();
                     return;
                 }
@@ -88,11 +93,13 @@ public class GiaoDienTroChoi extends JPanel implements ActionListener, KeyListen
                 else if (distance(p[0], p[1], 1240, 665) <= 34) presenter.kichHoatKyNang(3);
                 requestFocusInWindow();
             }
+            @Override public void mouseReleased(MouseEvent e){presenter.onMouseReleased(e.getButton());}
             @Override public void mouseExited(MouseEvent e){hoverPauseButton=-1;repaint();}
         });
         addMouseMotionListener(new MouseAdapter() {
             @Override public void mouseMoved(MouseEvent e){
                 int[] p=toWorld(e.getX(),e.getY());
+                if(p!=null)presenter.setMousePosition(p[0],p[1]);
                 int oldHover=hoverPauseButton;
                 hoverPauseButton=-1;
                 if(p!=null&&presenter.isPaused()){
@@ -101,7 +108,20 @@ public class GiaoDienTroChoi extends JPanel implements ActionListener, KeyListen
                 }
                 if(oldHover!=hoverPauseButton)repaint();
             }
+            @Override public void mouseDragged(MouseEvent e){
+                int[] p=toWorld(e.getX(),e.getY());
+                if(p!=null)presenter.setMousePosition(p[0],p[1]);
+            }
         });
+    }
+
+    private void updateMouseCursor(){
+        if(CauHinhDieuKhien.getInstance().isMouseMovement()){
+            BufferedImage cursorImage=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB);
+            setCursor(Toolkit.getDefaultToolkit().createCustomCursor(cursorImage,new Point(0,0),"hidden"));
+        }else{
+            setCursor(Cursor.getDefaultCursor());
+        }
     }
 
     /** Tạo nhịp cập nhật Swing cho game. */

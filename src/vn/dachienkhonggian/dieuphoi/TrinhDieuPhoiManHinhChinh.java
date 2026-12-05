@@ -15,15 +15,15 @@ public class TrinhDieuPhoiManHinhChinh {
     private int selectedOption = 0;
     private final String[] menuOptions = {
         "BẮT ĐẦU",
-        "BẢNG XẾP HẠNG", 
-        "HƯỚNG DẪN CHƠI",
+        "BẢNG XẾP HẠNG",
+        "CÀI ĐẶT",
         "THOÁT"
     };
     
     // Các cờ được màn hình/điều phối ứng dụng đọc để chuyển trang hoặc thoát.
     private boolean startGame = false;
     private boolean showHighScores = false;
-    private boolean showInstructions = false;
+    private boolean showSettings = false;
     private boolean exitGame = false;
     
     /** Tạo lớp truy cập điểm cao dùng chung cho menu. */
@@ -50,10 +50,10 @@ public class TrinhDieuPhoiManHinhChinh {
                 selectCurrentOption();
                 break;
             case KeyEvent.VK_ESCAPE:
-                if (showHighScores || showInstructions) {
+                if (showHighScores || showSettings) {
                     // Trở về menu chính từ trang con.
                     showHighScores = false;
-                    showInstructions = false;
+                    showSettings = false;
                     view.showMainMenu();
                 }
                 break;
@@ -62,7 +62,7 @@ public class TrinhDieuPhoiManHinhChinh {
     
     /** Chọn mục phía trên trong menu chính, theo vòng. */
     private void navigateUp() {
-        if (!showHighScores && !showInstructions) {
+        if (!showHighScores && !showSettings) {
             selectedOption = (selectedOption - 1 + menuOptions.length) % menuOptions.length;
             view.updateSelectedOption(selectedOption);
         }
@@ -70,7 +70,7 @@ public class TrinhDieuPhoiManHinhChinh {
     
     /** Chọn mục phía dưới trong menu chính, theo vòng. */
     private void navigateDown() {
-        if (!showHighScores && !showInstructions) {
+        if (!showHighScores && !showSettings) {
             selectedOption = (selectedOption + 1) % menuOptions.length;
             view.updateSelectedOption(selectedOption);
         }
@@ -86,9 +86,9 @@ public class TrinhDieuPhoiManHinhChinh {
                 showHighScores = true;
                 view.showHighScoresScreen(getHighScores());
                 break;
-            case 2: // HƯỚNG DẪN CHƠI
-                showInstructions = true;
-                view.showInstructionsScreen();
+            case 2: // CÀI ĐẶT
+                showSettings = true;
+                view.showSettingsScreen();
                 break;
             case 3: // THOÁT
                 exitGame = true;
@@ -98,7 +98,7 @@ public class TrinhDieuPhoiManHinhChinh {
 
     /** Cập nhật lựa chọn menu do chuột mà không đổi cơ chế bàn phím hiện có. */
     public void selectMenuOption(int index) {
-        if (index < 0 || index >= menuOptions.length || showHighScores || showInstructions) return;
+        if (index < 0 || index >= menuOptions.length || showHighScores || showSettings) return;
         selectedOption = index;
         if (view != null) view.updateSelectedOption(index);
     }
@@ -111,7 +111,7 @@ public class TrinhDieuPhoiManHinhChinh {
     // Các phương thức truy xuất trạng thái menu.
     public boolean isStartGame() { return startGame; }
     public boolean isShowHighScores() { return showHighScores; }
-    public boolean isShowInstructions() { return showInstructions; }
+    public boolean isShowSettings() { return showSettings; }
     public boolean isExitGame() { return exitGame; }
     public String[] getMenuOptions() { return menuOptions; }
     public int getSelectedOption() { return selectedOption; }
@@ -119,10 +119,30 @@ public class TrinhDieuPhoiManHinhChinh {
     public void resetStartGame() {
         startGame = false;
     }
+
+    public void resetExitGame() {
+        exitGame = false;
+    }
     
     public void resetStates() {
         showHighScores = false;
-        showInstructions = false;
+        showSettings = false;
         selectedOption = 0;
+    }
+
+    public void resetSubScreenStates() {
+        showHighScores = false;
+        showSettings = false;
+        startGame = false;
+    }
+
+    public void enterSettingsScreen() {
+        showHighScores = false;
+        showSettings = true;
+    }
+
+    public void enterHighScoresScreen() {
+        showHighScores = true;
+        showSettings = false;
     }
 }

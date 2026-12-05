@@ -2,6 +2,7 @@ package vn.dachienkhonggian.dieuphoi;
 
 import vn.dachienkhonggian.giaodien.*;
 import vn.dachienkhonggian.dieukhien.CauHinhUngDung;
+import vn.dachienkhonggian.dieukhien.CauHinhDieuKhien;
 import vn.dachienkhonggian.mohinh.*;
 import vn.dachienkhonggian.luutru.kho.*;
 import java.awt.event.KeyEvent;
@@ -37,15 +38,21 @@ public class TrinhDieuPhoiTroChoi {
     // Phím giữ liên tục được lấy mẫu mỗi nhịp để di chuyển và bắn liên tục.
     private Set<Integer> pressedKeys;
     private boolean gameOver, returnToMenu, isPaused;
+    private long nextEnemyAttackTime;
+    private int nextEnemyAttackIndex;
+    private long lastMouseMovementNanos;
     private long lastObjectsUpdateNanos;
     private long lastCollisionUpdateNanos;
     private long lastEffectsUpdateNanos;
+    private int mouseX=-1,mouseY=-1;
+    private final Set<Integer> pressedMouseButtons=new HashSet<>();
 
     private static final int SHOOT_DELAY=CauHinhUngDung.PLAYER_SHOOT_INTERVAL_MS;
     private static final int BOARD_WIDTH=1280, BOARD_HEIGHT=720;
     private static final long GOLD_CLAW_EFFECT_MS=60000L;
     private static final long SHIELD_EFFECT_MS=20000L;
     private static final long RESPAWN_BLINK_MS=2000L;
+    private static final int MAX_ACTIVE_ENEMY_BULLETS=CauHinhUngDung.MAX_ACTIVE_ENEMY_BULLETS;
     // Số đường đạn tối đa giữ nguyên giới hạn hiện có của game.
     private static final int MAX_PLAYER_LANES=3;
     private final ArrayDeque<DanNguoiChoi> playerBulletPool=new ArrayDeque<>();
@@ -68,13 +75,14 @@ public class TrinhDieuPhoiTroChoi {
         vatPhams=new ArrayList<>();effects=new ArrayList<>();clawSkills=new ArrayList<>();
         bossCuoi=null;daHienThiBossCuoi=false;chienThang=false;daKiemTraDiem=false;
         capVuKhi=1;bossPatternIndex=0;hetKhienLuc=0;hetTangTocLuc=0;hetBatTuLuc=0;hetBaoVeHoiSinhLuc=0;hetChopNhayHoiSinhLuc=0;hitCount=0;soLanChet=0;shieldHits=0;hetNamChamLuc=0;hetDanVangLuc=0;danVangActive=false;Arrays.fill(skillCharges,0);
+        nextEnemyAttackTime=0;nextEnemyAttackIndex=0;lastMouseMovementNanos=0;
         Arrays.fill(skillCooldownUntil, 0L);
         score=0;level=1;lives=3;gameOver=false;lastShootTime=0;returnToMenu=false;
         soQuaiChet=0;soLanGoiRoiVatPham=0;soVatPhamDuocTao=0;
         createEnemies();
     }
     /** Đặt lại trạng thái và khởi động lại ván chơi. */
-    public void restartGame(){pressedKeys.clear();isPaused=false;initGame();}
+    public void restartGame(){pressedKeys.clear();pressedMouseButtons.clear();isPaused=false;initGame();}
 
     private DanNguoiChoi acquirePlayerBullet(int x,int y,int damage,boolean gold){
         DanNguoiChoi bullet=playerBulletPool.pollFirst();
@@ -93,7 +101,13 @@ public class TrinhDieuPhoiTroChoi {
         return item==null?new VatPham(x,y,loai):item.reset(x,y,loai);
     }
     private void recycleEnemyBullets(){
-        if(enemyBullets!=null){enemyBulletPool.addAll(enemyBullets);enemyBullets.clear();}
+        if(enemyBullets!=null){
+            for(DanKeDich bullet:enemyBullets)recycleEnemyBullet(bullet);
+            enemyBullets.clear();
+        }
+    }
+    private void recycleEnemyBullet(DanKeDich bullet){
+        if(enemyBulletPool.size()<CauHinhUngDung.MAX_ENEMY_BULLET_POOL_SIZE)enemyBulletPool.addLast(bullet);
     }
     private void recycleItems(){
         if(vatPhams!=null){itemPool.addAll(vatPhams);vatPhams.clear();}
@@ -112,6 +126,8 @@ public class TrinhDieuPhoiTroChoi {
     private void createEnemies(){
         enemies.clear();
         recycleEnemyBullets();
+        nextEnemyAttackTime=0;
+        nextEnemyAttackIndex=0;
         // Không xóa vật phẩm khi sang cấp: vật phẩm đang rơi/lơ lửng
         // phải tiếp tục tồn tại để người chơi có cơ hội nhặt ở cấp kế tiếp.
         // capVuKhi, thời gian kỹ năng và đạn chiến cơ cũng không bị reset.
@@ -178,11 +194,31 @@ public class TrinhDieuPhoiTroChoi {
     /** Áp dụng phím đang giữ cho di chuyển và nhịp bắn liên tục. */
     private void handleContinuousInput(long now){
         if(isPaused)return;
-        int dx=(pressedKeys.contains(KeyEvent.VK_RIGHT)?1:0)-(pressedKeys.contains(KeyEvent.VK_LEFT)?1:0);
-        int dy=(pressedKeys.contains(KeyEvent.VK_DOWN)?1:0)-(pressedKeys.contains(KeyEvent.VK_UP)?1:0);
-        player.moveDirection(dx,dy,BOARD_WIDTH,BOARD_HEIGHT);
-        if(pressedKeys.contains(KeyEvent.VK_SPACE) && now-lastShootTime>=SHOOT_DELAY){
-            firePlayerWeapon(now);lastShootTime=now;
+        CauHinhDieuKhien config=CauHinhDieuKhien.getInstance();
+        if(config.isMouseMovement()){
+            if(mouseX>=0&&mouseY>=0){
+                long movementNanos=System.nanoTime();
+                double elapsedSeconds=lastMouseMovementNanos==0?0:(movementNanos-lastMouseMovementNanos)/1_000_000_000.0;
+                lastMouseMovementNanos=movementNanos;
+                player.moveTowards(mouseX,mouseY,BOARD_WIDTH,BOARD_HEIGHT,elapsedSeconds);
+            }else{
+                lastMouseMovementNanos=0;
+            }
+        }else{
+            lastMouseMovementNanos=0;
+            int dx=(pressedKeys.contains(config.getRight())?1:0)-(pressedKeys.contains(config.getLeft())?1:0);
+            int dy=(pressedKeys.contains(config.getDown())?1:0)-(pressedKeys.contains(config.getUp())?1:0);
+            player.moveDirection(dx,dy,BOARD_WIDTH,BOARD_HEIGHT);
+        }
+        boolean shootKey=config.getShoot()!=0&&pressedKeys.contains(config.getShoot());
+        boolean shootMouse=config.getShootMouseButton()!=0&&pressedMouseButtons.contains(config.getShootMouseButton());
+        if(config.isAutoShoot()||shootKey||shootMouse)tryFirePlayerWeapon(now);
+    }
+
+    private void tryFirePlayerWeapon(long now){
+        if(now-lastShootTime>=SHOOT_DELAY){
+            firePlayerWeapon(now);
+            lastShootTime=now;
         }
     }
 
@@ -202,7 +238,7 @@ public class TrinhDieuPhoiTroChoi {
     public void update(){
         long now=System.currentTimeMillis();
         updateTimedEffects(now);
-        if(gameOver||isPaused||returnToMenu)return;
+        if(gameOver||isPaused||returnToMenu){lastMouseMovementNanos=0;return;}
         handleContinuousInput(now);
         long start=System.nanoTime();
         updateObjects(now);
@@ -224,8 +260,7 @@ public class TrinhDieuPhoiTroChoi {
         player.setShield(respawnProtected||shieldActive);
         player.setBlink(respawnProtected&&now<hetChopNhayHoiSinhLuc);
         player.setGoldScratch(danVangActive&&now<hetDanVangLuc);
-        int baseSpeed=(int)Math.round(CauHinhUngDung.PLAYER_SPEED_PX_PER_SECOND/60.0);
-        player.setSpeed(now<hetTangTocLuc?baseSpeed*CauHinhUngDung.PLAYER_BOOST_MULTIPLIER:baseSpeed);
+        player.setSpeed(now<hetTangTocLuc?CauHinhUngDung.PLAYER_BOOST_SPEED_PX_PER_SECOND:CauHinhUngDung.PLAYER_SPEED_PX_PER_SECOND);
     }
 
     /**
@@ -243,16 +278,12 @@ public class TrinhDieuPhoiTroChoi {
             DanNguoiChoi b=it.next();b.move();if(b.getY()<0){it.remove();playerBulletPool.addLast(b);}
         }
 
-        for(KeDich e:enemies){
-            e.move(player,BOARD_WIDTH,BOARD_HEIGHT);
-            if(e.canAttack(now,e.attackCooldown(level))){
-                fireEnemyAttack(e);e.markAttack(now);
-            }
-        }
+        for(KeDich e:enemies)e.move(player,BOARD_WIDTH,BOARD_HEIGHT);
+        updateEnemyAttacks(now);
 
         if(bossCuoi!=null){
             bossCuoi.move(BOARD_WIDTH);
-            if(bossCuoi.denLuotBan(now))fireBossAttack();
+            if(bossCuoi.canAttack(now)&&fireBossAttack())bossCuoi.markAttack(now);
         }
 
         // Kỹ năng Cào: projectile bay thẳng phía trước, xuyên qua nhiều quái.
@@ -282,12 +313,49 @@ public class TrinhDieuPhoiTroChoi {
 
         for(Iterator<DanKeDich> it=enemyBullets.iterator();it.hasNext();){
             DanKeDich b=it.next();b.move();
-            if(b.getY()>BOARD_HEIGHT+30||b.getX()<-50||b.getX()>BOARD_WIDTH+50){it.remove();enemyBulletPool.addLast(b);}
+            if(b.getY()>BOARD_HEIGHT+30||b.getX()<-50||b.getX()>BOARD_WIDTH+50){it.remove();recycleEnemyBullet(b);}
         }
     }
 
-    /** Tạo đòn tấn công tương ứng với loại quái và giới hạn đạn hiện có. */
-    private void fireEnemyAttack(KeDich e){
+    private void updateEnemyAttacks(long now){
+        if(enemies.isEmpty()||now<nextEnemyAttackTime)return;
+        int count=enemies.size();
+        int start=Math.floorMod(nextEnemyAttackIndex,count);
+        for(int offset=0;offset<count;offset++){
+            int index=(start+offset)%count;
+            KeDich enemy=enemies.get(index);
+            if(!enemy.canAttack(now,enemy.attackCooldown(level)))continue;
+            if(!fireEnemyAttack(enemy))continue;
+            enemy.markAttack(now);
+            nextEnemyAttackIndex=(index+1)%count;
+            nextEnemyAttackTime=now+enemyAttackGapMs();
+            return;
+        }
+    }
+
+    private long enemyAttackGapMs(){
+        int reduction=Math.max(0,level-1)*CauHinhUngDung.ENEMY_SHOT_TURN_LEVEL_REDUCTION_MS;
+        return Math.max(CauHinhUngDung.ENEMY_SHOT_TURN_MIN_DELAY_MS,CauHinhUngDung.ENEMY_SHOT_TURN_INITIAL_DELAY_MS-reduction);
+    }
+
+    private int enemyAttackBulletCount(KeDich enemy){
+        switch(enemy.getType()){
+            case BEE:return level>=5?3:1;
+            case RED:return 3;
+            case GIAP:return 5;
+            case PHUN_NUOC:return level>=6?3:1;
+            case SUA_DIEN:return 3;
+            default:return 0;
+        }
+    }
+
+    private boolean hasEnemyBulletCapacity(int bulletCount){
+        return bulletCount>=0&&bulletCount<=MAX_ACTIVE_ENEMY_BULLETS-enemyBullets.size();
+    }
+
+    /** Chỉ tạo volley khi toàn bộ số đạn của đợt còn nằm trong giới hạn. */
+    private boolean fireEnemyAttack(KeDich e){
+        if(!hasEnemyBulletCapacity(enemyAttackBulletCount(e)))return false;
         int x=e.getX()+30,y=e.getY()+35;
         switch(e.getType()){
             case BEE:
@@ -314,10 +382,19 @@ public class TrinhDieuPhoiTroChoi {
                 break;
             default: break;
         }
+        return true;
+    }
+
+    private int bossAttackBulletCount(){
+        int phase=bossCuoi.getAttackPhase();
+        if(phase==1)return bossPatternIndex%2==0?6:1;
+        if(phase==2)return bossPatternIndex%2==0?16:6;
+        return bossPatternIndex%2==0?15:16;
     }
 
     /** Bắn đội hình theo một giai đoạn Boss đang được xác định từ HP. */
-    private void fireBossAttack(){
+    private boolean fireBossAttack(){
+        if(!hasEnemyBulletCapacity(bossAttackBulletCount()))return false;
         int x=bossCuoi.getTamX(),y=bossCuoi.getDay(),p=bossCuoi.getAttackPhase();
         if(p==1){
             // Giai đoạn 1: chỉ đạn thẳng và tỏa 5 hướng ở tốc độ vừa phải.
@@ -336,6 +413,7 @@ public class TrinhDieuPhoiTroChoi {
             else fireSpiralStorm(x,y);
         }
         bossPatternIndex++;
+        return true;
     }
 
     /** Bão đạn xoắn ốc: hai luồng ngược chiều, ít viên và tốc độ quay chậm. */
@@ -410,7 +488,7 @@ public class TrinhDieuPhoiTroChoi {
             DanKeDich b=it.next();
             if(b.getBounds().intersects(player.getBounds())){
                 it.remove();
-                enemyBulletPool.addLast(b);
+                recycleEnemyBullet(b);
                 if(System.currentTimeMillis()<hetBatTuLuc){continue;}
                 if(shieldHits>0){shieldHits--;updateTimedEffects(System.currentTimeMillis());effects.add(acquireEffect(player.getX()+44,player.getY()+30,HieuUng.Loai.DIEN));continue;}
                 effects.add(acquireEffect(player.getX()+44,player.getY()+30,HieuUng.Loai.NO));
@@ -544,7 +622,7 @@ public class TrinhDieuPhoiTroChoi {
                 skillCooldownUntil[i]=now+60000;
                 effects.add(acquireEffect(player.getX()+39,player.getY()+30,HieuUng.Loai.DIEN));
                 break;
-            case 2: hetTangTocLuc=now+30000;skillCooldownUntil[i]=now+30000+15000;effects.add(acquireEffect(player.getX()+39,player.getY()+30,HieuUng.Loai.LOANG_NUOC));break;
+            case 2: hetTangTocLuc=now+CauHinhUngDung.PLAYER_BOOST_DURATION_MS;skillCooldownUntil[i]=now+CauHinhUngDung.PLAYER_BOOST_DURATION_MS+15000;effects.add(acquireEffect(player.getX()+39,player.getY()+30,HieuUng.Loai.LOANG_NUOC));break;
             case 3: skillCooldownUntil[i]=now+20000;clawSkills.add(new KyNangCao(player.getX()+3,player.getY()-8,0,player));effects.add(acquireEffect(player.getX()+39,player.getY()+18,HieuUng.Loai.THU_HUT));break;
         }
         updateTimedEffects(now);
@@ -572,17 +650,27 @@ public class TrinhDieuPhoiTroChoi {
         pressedKeys.add(keyCode);
         if(gameOver){
             if(keyCode==KeyEvent.VK_R)restartGame();else if(keyCode==KeyEvent.VK_M)onReturnToMenu();
-        }else if(keyCode==KeyEvent.VK_P||keyCode==KeyEvent.VK_ESCAPE)togglePause();
-        else if(keyCode==KeyEvent.VK_Q)kichHoatKyNang(1);
-        else if(keyCode==KeyEvent.VK_W)kichHoatKyNang(2);
-        else if(keyCode==KeyEvent.VK_E)kichHoatKyNang(3);
+        }else{
+            CauHinhDieuKhien config=CauHinhDieuKhien.getInstance();
+            if(keyCode==config.getShield())kichHoatKyNang(1);
+            else if(keyCode==config.getSpeed())kichHoatKyNang(2);
+            else if(keyCode==config.getClaw())kichHoatKyNang(3);
+            else if(keyCode==KeyEvent.VK_P||keyCode==KeyEvent.VK_ESCAPE)togglePause();
+        }
     }
     /** Bỏ phím khỏi tập phím giữ để dừng di chuyển/bắn liên tục. */
     public void onKeyReleased(int keyCode){pressedKeys.remove(keyCode);}
+    public void onMousePressed(int button){
+        pressedMouseButtons.add(button);
+        CauHinhDieuKhien config=CauHinhDieuKhien.getInstance();
+        if(!isPaused&&!gameOver&&config.getShootMouseButton()==button)tryFirePlayerWeapon(System.currentTimeMillis());
+    }
+    public void onMouseReleased(int button){pressedMouseButtons.remove(button);}
+    public void setMousePosition(int x,int y){mouseX=x;mouseY=y;}
     /** Đảo trạng thái tạm dừng; update() sẽ dừng toàn bộ mô phỏng khi đang pause. */
     private void togglePause(){isPaused=!isPaused;}
     /** Đánh dấu yêu cầu trở về menu và xóa trạng thái phím đang giữ. */
-    public void onReturnToMenu(){returnToMenu=true;isPaused=false;pressedKeys.clear();}
+    public void onReturnToMenu(){returnToMenu=true;isPaused=false;pressedKeys.clear();pressedMouseButtons.clear();}
     public boolean isPaused(){return isPaused;}
     public boolean shouldReturnToMenu(){return returnToMenu;}
     public void resetReturnToMenu(){returnToMenu=false;}
