@@ -1,5 +1,7 @@
 # Đại Chiến Biển Sâu
 
+[Đọc báo cáo Đại Chiến Biển Sâu (PDF)](docs/BaoCao_DaiChienBienSau_PDF.pdf)
+
 ## Giới thiệu
 
 Đại Chiến Biển Sâu là game bắn quái 2D dành cho máy tính, xây dựng bằng Java Swing/AWT. Người chơi điều khiển chiến cơ mèo, vượt qua 10 cấp quái biển và đối đầu Boss cuối. Điểm cao được lưu bằng SQLite.
