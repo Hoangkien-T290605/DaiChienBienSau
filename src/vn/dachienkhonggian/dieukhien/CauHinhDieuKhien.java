@@ -14,6 +14,18 @@ import java.util.Set;
 
 /** Persistent keyboard and mouse bindings for the gameplay view. */
 public final class CauHinhDieuKhien {
+    public enum ChatLuong {
+        THAP("THẤP", 6, 8, 1), TRUNG_BINH("TRUNG BÌNH", 11, 16, 2), CAO("CAO", 16, 24, 3);
+        public final String label;
+        public final int bubbles, plankton, lights;
+
+        ChatLuong(String label,int bubbles,int plankton,int lights) {
+            this.label=label;
+            this.bubbles=bubbles;
+            this.plankton=plankton;
+            this.lights=lights;
+        }
+    }
     public enum Binding {
         UP, DOWN, LEFT, RIGHT, SHOOT, SHIELD, SPEED, CLAW
     }
@@ -31,7 +43,11 @@ public final class CauHinhDieuKhien {
     private int claw = KeyEvent.VK_E;
     private boolean autoShoot;
     private boolean mouseMovement;
+    private volatile boolean audioEnabled = true;
+    private volatile int musicVolume = 50;
+    private volatile int effectsVolume = 80;
     private boolean invalidConfig;
+    private ChatLuong chatLuong=ChatLuong.CAO;
 
     private CauHinhDieuKhien() {
         load();
@@ -69,7 +85,6 @@ public final class CauHinhDieuKhien {
         down = readKey(properties, "down", down);
         left = readKey(properties, "left", left);
         right = readKey(properties, "right", right);
-        shoot = readKey(properties, "shoot", shoot);
         int loadedMouseButton = readInt(properties, "shootMouseButton", shootMouseButton);
         if (loadedMouseButton == 0 || loadedMouseButton == 1 || loadedMouseButton == 3) {
             shootMouseButton = loadedMouseButton;
@@ -78,13 +93,19 @@ public final class CauHinhDieuKhien {
             invalidConfig = true;
             shootMouseButton = 0;
         }
-        if (shootMouseButton != 0) shoot = 0;
+        // Cấu hình bắn chuột lưu shoot=0; chỉ kiểm tra mã phím khi dùng bàn phím.
+        shoot = shootMouseButton != 0 ? 0 : readKey(properties, "shoot", shoot);
         shield = readKey(properties, "shield", shield);
         speed = readKey(properties, "speed", speed);
         claw = readKey(properties, "claw", claw);
         if (shoot == 0 && shootMouseButton == 0) shoot = KeyEvent.VK_SPACE;
         autoShoot = readBoolean(properties, "autoShoot", autoShoot);
         mouseMovement = readBoolean(properties, "mouseMovement", mouseMovement);
+        audioEnabled = readBoolean(properties, "audioEnabled", audioEnabled);
+        musicVolume = readVolume(properties, "musicVolume", musicVolume);
+        effectsVolume = readVolume(properties, "effectsVolume", effectsVolume);
+        try { chatLuong=ChatLuong.valueOf(properties.getProperty("graphicsQuality",ChatLuong.CAO.name())); }
+        catch (IllegalArgumentException e) { invalidConfig=true; }
         if (normalizeLoadedKeys()) invalidConfig = true;
         if (invalidConfig) {
             System.err.println("Cấu hình điều khiển có dữ liệu không hợp lệ; đã khôi phục các giá trị hợp lệ.");
@@ -125,6 +146,16 @@ public final class CauHinhDieuKhien {
             invalidConfig = true;
             return defaultValue;
         }
+    }
+
+    private int readVolume(Properties properties, String name, int defaultValue) {
+        int value = readInt(properties, name, defaultValue);
+        if (value < 0 || value > 100) {
+            invalidConfig = true;
+            System.err.println("Bỏ qua âm lượng cấu hình không hợp lệ (" + name + "): " + value);
+            return defaultValue;
+        }
+        return value;
     }
 
     private boolean normalizeLoadedKeys() {
@@ -187,6 +218,10 @@ public final class CauHinhDieuKhien {
         properties.setProperty("claw", String.valueOf(claw));
         properties.setProperty("autoShoot", String.valueOf(autoShoot));
         properties.setProperty("mouseMovement", String.valueOf(mouseMovement));
+        properties.setProperty("audioEnabled", String.valueOf(audioEnabled));
+        properties.setProperty("musicVolume", String.valueOf(musicVolume));
+        properties.setProperty("effectsVolume", String.valueOf(effectsVolume));
+        properties.setProperty("graphicsQuality",chatLuong.name());
         Path file = configFile();
         Path temp = file.resolveSibling(file.getFileName() + ".tmp");
         try (OutputStream output = Files.newOutputStream(temp)) {
@@ -206,6 +241,9 @@ public final class CauHinhDieuKhien {
         }
     }
 
+    public ChatLuong getChatLuong(){return chatLuong;}
+    public void setChatLuong(ChatLuong chatLuong){this.chatLuong=java.util.Objects.requireNonNull(chatLuong);}
+
     public void restoreDefaults() {
         up = KeyEvent.VK_UP;
         down = KeyEvent.VK_DOWN;
@@ -218,6 +256,9 @@ public final class CauHinhDieuKhien {
         claw = KeyEvent.VK_E;
         autoShoot = false;
         mouseMovement = false;
+        audioEnabled = true;
+        musicVolume = 50;
+        effectsVolume = 80;
         save();
     }
 
@@ -286,11 +327,22 @@ public final class CauHinhDieuKhien {
     public int getRight() { return right; }
     public int getShoot() { return shoot; }
     public int getShootMouseButton() { return shootMouseButton; }
+    public String getShootBindingText() {
+        if (shootMouseButton == 1) return "chuột trái";
+        if (shootMouseButton == 3) return "chuột phải";
+        return KeyEvent.getKeyText(shoot);
+    }
     public int getShield() { return shield; }
     public int getSpeed() { return speed; }
     public int getClaw() { return claw; }
     public boolean isAutoShoot() { return autoShoot; }
     public boolean isMouseMovement() { return mouseMovement; }
+    public boolean isAudioEnabled() { return audioEnabled; }
+    public int getMusicVolume() { return musicVolume; }
+    public int getEffectsVolume() { return effectsVolume; }
     public void setAutoShoot(boolean value) { autoShoot = value; }
     public void setMouseMovement(boolean value) { mouseMovement = value; }
+    public void setAudioEnabled(boolean value) { audioEnabled = value; }
+    public void setMusicVolume(int value) { musicVolume = Math.max(0, Math.min(100, value)); }
+    public void setEffectsVolume(int value) { effectsVolume = Math.max(0, Math.min(100, value)); }
 }

@@ -17,6 +17,8 @@ public class TrinhDieuPhoiManHinhChinh {
         "BẮT ĐẦU",
         "BẢNG XẾP HẠNG",
         "CÀI ĐẶT",
+        "BÁCH KHOA BIỂN SÂU",
+        "THÀNH TỰU",
         "THOÁT"
     };
     
@@ -90,7 +92,13 @@ public class TrinhDieuPhoiManHinhChinh {
                 showSettings = true;
                 view.showSettingsScreen();
                 break;
-            case 3: // THOÁT
+            case 3:
+                view.showReference(false);
+                break;
+            case 4:
+                view.showReference(true);
+                break;
+            case 5: // THOÁT
                 exitGame = true;
                 break;
         }

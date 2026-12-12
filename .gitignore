@@ -6,6 +6,7 @@
 /backup/
 /Releases/
 /*.jar
+*.zip
 *.log
 *.tmp
 .settings/
@@ -13,3 +14,27 @@
 LaunchGame.vbs
 run-game.bat
 *.exe
+
+# Local data and caches
+controls.properties
+*.db-*
+*.sqlite-*
+.cache/
+.gradle/
+.idea/
+*.swp
+*.bak
+*~
+Thumbs.db
+.DS_Store
+hs_err_pid*
+*.hprof
+
+# Credentials
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.jks
+credentials.json

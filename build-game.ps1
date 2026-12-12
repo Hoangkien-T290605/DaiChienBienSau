@@ -43,7 +43,8 @@ if (Test-Path -LiteralPath $outputDir -PathType Container) {
 }
 New-Item -ItemType Directory -Path $outputDir | Out-Null
 
-& $javacPath --release 21 -encoding UTF-8 -cp (Join-Path $projectDir 'lib\*') -d $outputDir $sourceFiles.FullName
+# Source chỉ dùng API java.sql. SQLite JDBC được nạp từ JAR lúc chạy.
+& $javacPath --release 21 -encoding UTF-8 -cp $outputDir -d $outputDir $sourceFiles.FullName
 if ($LASTEXITCODE -ne 0) {
     throw "Biên dịch Java thất bại (mã lỗi $LASTEXITCODE)."
 }

@@ -1,25 +1,19 @@
 package vn.dachienkhonggian.mohinh;
 import java.awt.*;
+import static vn.dachienkhonggian.dieukhien.CauHinhUngDung.PLAYER_SPEED_PX_PER_SECOND;
 
 /** Trạng thái chiến cơ, vị trí, di chuyển, vùng va chạm và vẽ sprite. */
 public class NguoiChoi {
     // Kích thước logic dùng để chặn di chuyển; sprite vẽ lớn hơn một chút.
     private int x,y,frame=0;
-    private double speed=300,preciseX,preciseY;
+    private double speed=PLAYER_SPEED_PX_PER_SECOND,preciseX,preciseY;
     private static final int WIDTH=78,HEIGHT=60;
     private final Rectangle bounds=new Rectangle();
     // Hai cờ do presenter cập nhật để vẽ khiên và chớp bất tử.
     private boolean shield=false,blink=false,goldScratch=false;
     /** Tạo chiến cơ tại tọa độ bắt đầu của ván chơi. */
     public NguoiChoi(int x,int y){this.x=x;this.y=y;syncPrecisePosition();updateBounds();}
-    public void moveLeft(){preciseX=Math.max(8,preciseX-speed/60.0);syncPosition();updateBounds();}
-    public void moveRight(int boardWidth){preciseX=clampX(preciseX+speed/60.0,boardWidth);syncPosition();updateBounds();}
-    public void moveUp(){preciseY=Math.max(11,preciseY-speed/60.0);syncPosition();updateBounds();}
-    public void moveDown(int boardHeight){preciseY=clampY(preciseY+speed/60.0,boardHeight);syncPosition();updateBounds();}
     /** Di chuyển theo hai trục, chuẩn hóa đường chéo và chặn trong khung chơi. */
-    public void moveDirection(int dx, int dy, int boardWidth, int boardHeight) {
-        moveDirection(dx,dy,boardWidth,boardHeight,1.0/60.0);
-    }
     public void moveDirection(int dx,int dy,int boardWidth,int boardHeight,double elapsedSeconds){
         if (dx == 0 && dy == 0) return;
         if(!Double.isFinite(elapsedSeconds)||elapsedSeconds<=0)return;
@@ -30,38 +24,16 @@ public class NguoiChoi {
         syncPosition();
         updateBounds();
     }
-    /** Di chuyển thẳng tới mục tiêu chuột theo tốc độ tối đa, không nội suy. */
-    public void moveTowards(double mouseX,double mouseY,int boardWidth,int boardHeight,double elapsedSeconds){
-        if(!Double.isFinite(elapsedSeconds)||elapsedSeconds<=0)return;
-        double targetX=clampX(mouseX-39,boardWidth);
-        double targetY=clampY(mouseY-30,boardHeight);
-        double deltaX=targetX-preciseX;
-        double deltaY=targetY-preciseY;
-        double distance = Math.hypot(deltaX, deltaY);
-        if (distance == 0) return;
-
-        double maxDistance=speed*elapsedSeconds;
-        if (distance <= maxDistance) {
-            preciseX=targetX;
-            preciseY=targetY;
-        } else {
-            preciseX+=deltaX/distance*maxDistance;
-            preciseY+=deltaY/distance*maxDistance;
-        }
-        preciseX=clampX(preciseX,boardWidth);
-        preciseY=clampY(preciseY,boardHeight);
-        syncPosition();
-        updateBounds();
-    }
     /** Vẽ động cơ, trạng thái khiên và chiến cơ theo hiệu ứng nhấp nháy. */
-    public void draw(Graphics g){
+    public void draw(Graphics g,boolean mouseMovement){
         Graphics2D g2=(Graphics2D)g.create();
         g2.translate(preciseX-x,preciseY-y);
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        frame++; int bob=(int)(2*Math.sin(frame*.18)),flame=18+(int)(5*Math.sin(frame*.45));
+        int bob=mouseMovement?0:(int)(2*Math.sin(frame*.18));
+        int flame=18+(int)(5*Math.sin(frame*.45));
         g2.setColor(new Color(40,220,255,70));g2.fillOval(x+22,y+48,34,flame);
         g2.setColor(new Color(120,250,255,210));g2.fillOval(x+27,y+51,23,flame-3);
-        String playerAsset=shield?"player_khien.png":"player.png";
+        String playerAsset=sprite(shield);
         if(!blink || (frame/12)%2==0) TaiNguyenAnh.draw(g2,playerAsset,x-8,y-10+bob,WIDTH+16,HEIGHT+20);
         if(goldScratch){
             // Vết cào vàng nhỏ chỉ tô nhẹ trên mép chiến cơ, không che khuất thân nhân vật.
@@ -73,6 +45,7 @@ public class NguoiChoi {
         g2.dispose();
     }
     private double clampX(double value,int boardWidth){return Math.max(8,Math.min(boardWidth-WIDTH-8,value));}
+    public static String sprite(boolean shield){return shield?"player_khien.png":"player.png";}
     private double clampY(double value,int boardHeight){return Math.max(11,Math.min(boardHeight-HEIGHT-11,value));}
     private void syncPrecisePosition(){preciseX=x;preciseY=y;}
     private void syncPosition(){x=(int)Math.round(preciseX);y=(int)Math.round(preciseY);}
@@ -84,11 +57,12 @@ public class NguoiChoi {
     public void setGoldScratch(boolean active){goldScratch=active;}
     /** Tọa độ hiện tại được dùng khi bắn, hút vật phẩm và xử lý va chạm. */
     public int getX(){return x;} public int getY(){return y;}
-    /** Move directly to a point in mouse-movement mode. */
-    public void setPosition(int x,int y,int boardWidth,int boardHeight){
-        this.x=(int)Math.round(clampX(x,boardWidth));
-        this.y=(int)Math.round(clampY(y,boardHeight));
-        syncPrecisePosition();
+    public void updateAnimation(){frame++;}
+    /** Đặt tâm chiến cơ tại tọa độ gameplay, giữ nguyên giới hạn vùng chơi. */
+    public void setCenterPosition(double centerX,double centerY,int boardWidth,int boardHeight){
+        preciseX=clampX(centerX-WIDTH/2.0,boardWidth);
+        preciseY=clampY(centerY-HEIGHT/2.0,boardHeight);
+        syncPosition();
         updateBounds();
     }
     /** Đặt chiến cơ tại vị trí hồi sinh gần giữa cạnh dưới màn hình. */

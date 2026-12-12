@@ -5,6 +5,7 @@ import vn.dachienkhonggian.mohinh.TaiNguyenAnh;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
+import java.awt.image.BufferedImage;
 
 /** Quản lý cửa sổ chính, vòng đời màn hình và chuyển cảnh giữa menu/game. */
 public class DieuKhienUngDung {
@@ -17,6 +18,7 @@ public class DieuKhienUngDung {
     // Lưu khung cửa sổ trước khi bật toàn màn hình để khôi phục chính xác.
     private boolean fullscreen = false;
     private Rectangle windowedBounds;
+    private Cursor hiddenCursor;
 
     /** Thiết lập giao diện và mở màn hình đầu tiên. */
     public DieuKhienUngDung(){ initializeApplication(); }
@@ -25,6 +27,7 @@ public class DieuKhienUngDung {
     private void initializeApplication(){
         setupLookAndFeel();
         createMainWindow();
+        QuanLyAmThanh.getInstance().playMusic(QuanLyAmThanh.AmThanh.MUSIC_MENU);
         showTitleScreen();
         startGameStateMonitoring();
     }
@@ -48,6 +51,17 @@ public class DieuKhienUngDung {
         frame.addWindowListener(new WindowAdapter(){
             @Override public void windowClosing(WindowEvent e){shutdown();}
         });
+        frame.addWindowFocusListener(new WindowAdapter(){
+            @Override public void windowGainedFocus(WindowEvent e){
+                if(gameView!=null && !PopupTroChoi.dangMo(frame))gameView.setWindowFocused(true);
+                updateCursorVisibility();
+            }
+            @Override public void windowLostFocus(WindowEvent e){
+                if(gameView!=null)gameView.setWindowFocused(false);
+                restoreSystemCursor();
+            }
+        });
+        frame.addWindowStateListener(e -> updateCursorVisibility());
 
         JRootPane root = frame.getRootPane();
         root.getInputMap(JComponent.WHEN_IN_FOCUSED_WINDOW)
@@ -104,15 +118,21 @@ public class DieuKhienUngDung {
         frame.setContentPane(titleScreen);
         refreshScreenContent();
         titleScreen.requestFocusInWindow();
+        updateCursorVisibility();
     }
 
     /** Tạo màn chơi mới và gắn hành động thoát ứng dụng. */
     private void showGameScreen(){
         clearGameScreen();
         gameView = new GiaoDienTroChoi();
+        gameView.setWindowFocused(frame.isFocused());
+        gameView.setCursorStateChangeAction(this::updateCursorVisibility);
         frame.setContentPane(gameView);
         refreshScreenContent();
         gameView.requestFocusInWindow();
+        updateCursorVisibility();
+        QuanLyAmThanh.getInstance().playEffect(QuanLyAmThanh.AmThanh.GAME_START);
+        QuanLyAmThanh.getInstance().playMusic(QuanLyAmThanh.AmThanh.MUSIC_GAMEPLAY);
     }
 
     /** Dừng và gỡ duy nhất màn gameplay cũ, không tạo lại menu. */
@@ -131,11 +151,56 @@ public class DieuKhienUngDung {
 
     /** Đọc cờ từ màn hình hiện tại và điều hướng sang màn kế tiếp. */
     private void checkScreenTransitions(){
+        if(PopupTroChoi.dangMo(frame))return;
         if(titleScreen!=null && titleScreen.isStartGame()){
             titleScreen.resetStartGame(); showGameScreen();
         }
         if(gameView!=null && gameView.getPresenter().shouldReturnToMenu()){
-            gameView.getPresenter().resetReturnToMenu(); showTitleScreen();
+            gameView.getPresenter().resetReturnToMenu();
+            showTitleScreen();
+            QuanLyAmThanh.getInstance().playMusic(QuanLyAmThanh.AmThanh.MUSIC_MENU);
+        }
+        updateCursorVisibility();
+    }
+
+    private void updateCursorVisibility(){
+        if(!SwingUtilities.isEventDispatchThread()){
+            SwingUtilities.invokeLater(this::updateCursorVisibility);
+            return;
+        }
+        if(frame==null)return;
+        boolean hideCursor=gameView!=null
+                && !PopupTroChoi.dangMo(frame)
+                && !gameView.getPresenter().isPaused()
+                && !gameView.getPresenter().isGameOver()
+                && !gameView.getPresenter().shouldReturnToMenu()
+                && CauHinhDieuKhien.getInstance().isMouseMovement()
+                && frame.isFocused()
+                && (frame.getExtendedState()&Frame.ICONIFIED)==0;
+        Cursor desired=hideCursor?getHiddenCursor():Cursor.getDefaultCursor();
+        if(frame.getCursor()!=desired)frame.setCursor(desired);
+    }
+
+    private Cursor getHiddenCursor(){
+        if(hiddenCursor==null){
+            try{
+                BufferedImage image=new BufferedImage(16,16,BufferedImage.TYPE_INT_ARGB);
+                hiddenCursor=Toolkit.getDefaultToolkit().createCustomCursor(image,new Point(0,0),"hidden");
+            }catch(HeadlessException|IndexOutOfBoundsException e){
+                System.err.println("Không thể tạo con trỏ ẩn: "+e.getMessage());
+                hiddenCursor=Cursor.getDefaultCursor();
+            }
+        }
+        return hiddenCursor;
+    }
+
+    private void restoreSystemCursor(){
+        if(!SwingUtilities.isEventDispatchThread()){
+            SwingUtilities.invokeLater(this::restoreSystemCursor);
+            return;
+        }
+        if(frame!=null&&frame.getCursor()!=Cursor.getDefaultCursor()){
+            frame.setCursor(Cursor.getDefaultCursor());
         }
     }
 
@@ -144,17 +209,23 @@ public class DieuKhienUngDung {
 
     /** Dừng timer, đóng cửa sổ rồi kết thúc tiến trình. */
     public void shutdown(){
+        if(frame!=null && PopupTroChoi.dangMo(frame))return;
+        restoreSystemCursor();
         if(frame!=null){
-            Object[] options={"ĐỒNG Ý","HỦY"};
-            int choice=JOptionPane.showOptionDialog(frame,
-                    "Bạn có chắc chắn muốn thoát trò chơi?","Xác nhận thoát",
-                    JOptionPane.YES_NO_OPTION,JOptionPane.WARNING_MESSAGE,
-                    null,options,options[1]);
-            if(choice!=0)return;
+            if(gameView!=null)gameView.setWindowFocused(false);
+            if(!PopupTroChoi.xacNhan(frame,"XÁC NHẬN THOÁT",
+                    "Bạn có chắc chắn muốn thoát trò chơi?","THOÁT GAME")){
+                if(gameView!=null)gameView.setWindowFocused(frame.isFocused());
+                updateCursorVisibility();
+                return;
+            }
         }
         if(gameStateMonitor!=null) gameStateMonitor.stop();
-        if(titleScreen!=null) titleScreen.stopAnimation();
-        if(gameView!=null) gameView.stopGameTimer();
+        if(gameView!=null){
+            gameView.stopGameTimer();
+            gameView.getPresenter().recordAchievements();
+        }
+        QuanLyAmThanh.getInstance().stopAll();
         if(frame!=null) frame.dispose();
         System.exit(0);
     }

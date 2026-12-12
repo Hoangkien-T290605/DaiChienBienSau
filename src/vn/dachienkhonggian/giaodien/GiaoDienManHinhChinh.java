@@ -10,7 +10,6 @@ import javax.swing.*;
 import java.util.List;
 import java.awt.image.BufferedImage;
 import java.awt.geom.Path2D;
-import java.awt.geom.Point2D;
 import java.awt.geom.RoundRectangle2D;
 
 /**
@@ -32,24 +31,21 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     private Runnable toggleFullscreenAction;
     private boolean fullscreenEnabled;
     private int waitingControl=-1;
+    private boolean showingReference, showingAchievements;
+    private final BachKhoaBienSau encyclopedia=new BachKhoaBienSau();
+    private int referenceHover=-1, referencePress=-1;
+    private boolean referenceDragging;
+    private vn.dachienkhonggian.luutru.kho.KhoThanhTuu.TienTrinh achievements;
 
     // Hệ tọa độ thiết kế chuẩn; nội dung được co giãn đồng đều theo panel thực tế.
     private static final int W=1280,H=720;
     private static final int BUTTON_X=420, BUTTON_Y=300;
     private static final int BUTTON_WIDTH=440, BUTTON_HEIGHT=54, BUTTON_STEP=66;
-    // Mỗi nút có sắc độ riêng nhưng cùng nền xanh biển để giữ thống nhất thị giác.
-    private static final Color[] BUTTON_ACCENTS={
-        new Color(90,238,226), new Color(235,207,146),
-        new Color(100,211,245), new Color(184,157,245)
-    };
-    private static final Color[] BUTTON_TOPS={
-        new Color(14,101,132), new Color(16,75,111),
-        new Color(10,87,130), new Color(54,58,119)
-    };
-    private static final Color[] BUTTON_BOTTOMS={
-        new Color(3,43,82), new Color(3,36,73),
-        new Color(3,42,82), new Color(24,27,72)
-    };
+    private static final Color MENU_CYAN=new Color(118,232,221);
+    private static final Color MENU_BORDER=new Color(82,160,177);
+    private static final Rectangle REFERENCE_BACK=new Rectangle(495,616,290,48);
+    private static final int REFERENCE_BACK_ACTION=BachKhoaBienSau.TABS.size();
+    private static final CauHinhDieuKhien.ChatLuong[] QUALITIES=CauHinhDieuKhien.ChatLuong.values();
 
     /** Nạp presenter, đăng ký tương tác và khởi động hoạt ảnh nhẹ của menu. */
     public GiaoDienManHinhChinh(){
@@ -72,6 +68,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                 if(showingControls&&waitingControl==10){
                     String conflict=CauHinhDieuKhien.getInstance().assignMouseShoot(e.getButton());
                     if(conflict==null){
+                        playUiClick();
                         CauHinhDieuKhien.getInstance().save();
                         waitingControl=-1;
                         repaint();
@@ -89,8 +86,18 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                     handleControlClick(point[0],point[1]);
                     return;
                 }
+                if(showingReference){
+                    if(e.getButton()!=MouseEvent.BUTTON1)return;
+                    referencePress=referenceAction(point);
+                    referenceDragging=!showingAchievements && encyclopedia.scrollbarContains(point[0],point[1]);
+                    if(referenceDragging){
+                        encyclopedia.positionScrollbar(point[1]);
+                    }
+                    repaint();
+                    return;
+                }
                 if(!showingMainMenu)return;
-                for(int i=0;i<4;i++){
+                for(int i=0;i<presenter.getMenuOptions().length;i++){
                     if(menuOptionBounds(i).contains(point[0],point[1])){
                         armedOption=i;
                         pressedOption=i;
@@ -101,28 +108,74 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                 }
             }
             @Override public void mouseReleased(MouseEvent e){
+                if(showingReference && e.getButton()==MouseEvent.BUTTON1){
+                    int down=referencePress;
+                    referencePress=-1;
+                    referenceDragging=false;
+                    int up=referenceAction(toWorld(e.getX(),e.getY()));
+                    if(down>=0 && down==up){
+                        playUiClick();
+                        if(up==REFERENCE_BACK_ACTION)showMainMenu();
+                        else encyclopedia.select(up);
+                    }
+                    repaint();
+                    return;
+                }
                 int option=armedOption;
                 armedOption=-1;
                 pressedOption=-1;
                 repaint();
                 int[] point=toWorld(e.getX(),e.getY());
                 if(option>=0&&point!=null&&menuOptionBounds(option).contains(point[0],point[1])){
+                    playUiClick();
                     dispatchKey(KeyEvent.VK_ENTER);
+                }
+            }
+            @Override public void mouseExited(MouseEvent e){
+                if(showingReference){
+                    referenceHover=-1;
+                    setCursor(Cursor.getDefaultCursor());
+                    repaint();
                 }
             }
         });
         addMouseMotionListener(new MouseAdapter(){
             @Override public void mouseMoved(MouseEvent e){
                 int[] point=toWorld(e.getX(),e.getY());
+                if(showingReference){
+                    int next=referenceAction(point);
+                    if(next!=referenceHover){
+                        referenceHover=next;
+                        setCursor(Cursor.getPredefinedCursor(next>=0?Cursor.HAND_CURSOR:Cursor.DEFAULT_CURSOR));
+                        repaint();
+                    }
+                    return;
+                }
                 int next=-1;
                 if(point!=null&&showingMainMenu){
-                    for(int i=0;i<4;i++)if(menuOptionBounds(i).contains(point[0],point[1])){next=i;break;}
+                    for(int i=0;i<presenter.getMenuOptions().length;i++)if(menuOptionBounds(i).contains(point[0],point[1])){next=i;break;}
                 }
                 if(next!=hoveredOption){
                     hoveredOption=next;
                     setCursor(Cursor.getPredefinedCursor(next>=0?Cursor.HAND_CURSOR:Cursor.DEFAULT_CURSOR));
                     repaint();
                 }
+            }
+            @Override public void mouseDragged(MouseEvent e){
+                if(!showingReference || !referenceDragging)return;
+                int[] point=toWorld(e.getX(),e.getY());
+                if(point!=null){
+                    encyclopedia.positionScrollbar(point[1]);
+                    repaint();
+                }
+            }
+        });
+        addMouseWheelListener(e->{
+            if(!showingReference || showingAchievements)return;
+            int[] point=toWorld(e.getX(),e.getY());
+            if(point!=null && encyclopedia.contains(point[0],point[1])){
+                encyclopedia.scrollBy((int)Math.round(e.getPreciseWheelRotation()*66));
+                repaint();
             }
         });
     }
@@ -142,6 +195,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         else if(showingHighScores)drawHighScoresScreen(g2);
         else if(showingSettings)drawSettingsScreen(g2);
         else if(showingControls)drawControlsScreen(g2);
+        else if(showingReference)drawReference(g2);
         g2.dispose();
     }
 
@@ -160,7 +214,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     }
 
 
-    /** Vẽ menu chính công nghệ gồm đúng bốn nút góc cắt. */
+    /** Vẽ các lựa chọn menu bằng cùng kiểu nút góc cắt. */
     private void drawMainMenu(Graphics2D g){
         String[] options=presenter.getMenuOptions();
         int selected=presenter.getSelectedOption();
@@ -169,118 +223,31 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         }
     }
 
-    /**
-     * Dựng một nút theo từng lớp: bóng, quầng sáng, nền chuyển sắc, phản chiếu,
-     * vệt năng lượng cong, viền và chữ. Các trạng thái chỉ đổi cường độ/màu,
-     * không đổi kích thước hay vị trí nút.
-     */
+    /** Vẽ nút theo cùng một bảng màu; nút bắt đầu sáng hơn các mục phụ. */
     private void drawMenuButton(Graphics2D g,int index,Rectangle bounds,String label,
             boolean selected,boolean hovered,boolean pressed){
         Graphics2D button=(Graphics2D)g.create();
         if(pressed)button.translate(0,2);
-
-        Color accent=BUTTON_ACCENTS[index];
         boolean active=selected||hovered;
-        int pulse=active?12:0;
+        boolean primary=index==0;
         Shape silhouette=buttonShape(bounds);
-
-        // Bóng lệch thấp tạo chiều sâu mà không làm nút giống một khung cứng.
-        button.setColor(new Color(0,8,32,115));
+        button.setColor(new Color(1,12,27,180));
         button.fill(buttonShape(new Rectangle(bounds.x,bounds.y+4,bounds.width,bounds.height)));
-
-        // Quầng cyan/tím/vàng mờ nằm dưới viền chính, tăng nhẹ khi rê hoặc chọn.
-        button.setColor(new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),active?24+pulse:12));
-        button.setStroke(new BasicStroke(active?7f:4f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-        button.draw(silhouette);
-
-        Color upper=active?BUTTON_TOPS[index].brighter():BUTTON_TOPS[index];
-        Color lower=active?BUTTON_BOTTOMS[index].brighter():BUTTON_BOTTOMS[index];
-        upper=new Color(upper.getRed(),upper.getGreen(),upper.getBlue(),active?244:235);
-        lower=new Color(lower.getRed(),lower.getGreen(),lower.getBlue(),active?250:245);
-        button.setPaint(new GradientPaint(bounds.x,bounds.y,upper,bounds.x,bounds.y+bounds.height,lower));
+        Color top=primary?(active?new Color(31,124,132):new Color(22,96,108))
+                :(active?new Color(19,68,91):new Color(12,44,65));
+        Color bottom=primary?new Color(10,59,76):new Color(5,25,43);
+        button.setPaint(new GradientPaint(0,bounds.y,top,0,bounds.y+bounds.height,bottom));
         button.fill(silhouette);
-
-        // Ánh sáng loang từ đầu trái hòa vào nền kính; clip giữ toàn bộ hiệu ứng trong viên nang.
-        Shape oldClip=button.getClip();
-        button.clip(silhouette);
-        button.setPaint(new RadialGradientPaint(
-                new Point2D.Float(bounds.x+bounds.width*.20f,bounds.y+bounds.height*.34f),bounds.width*.78f,
-                new float[]{0f,.52f,1f},
-                new Color[]{
-                    new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),active?58+pulse:34),
-                    new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),active?22:14),
-                    new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),0)
-                }));
-        button.fillRect(bounds.x,bounds.y,bounds.width,bounds.height);
-
-        // Dải phản chiếu mỏng ở nửa trên mô phỏng bề mặt kính bóng.
-        Path2D reflection=new Path2D.Double();
-        reflection.moveTo(bounds.x+bounds.height/2.0,bounds.y+3);
-        reflection.curveTo(bounds.x+bounds.width*.32,bounds.y+1,bounds.x+bounds.width*.68,bounds.y+1,
-                bounds.x+bounds.width-bounds.height/2.0,bounds.y+3);
-        reflection.curveTo(bounds.x+bounds.width*.72,bounds.y+15,bounds.x+bounds.width*.28,bounds.y+15,
-                bounds.x+bounds.height/2.0,bounds.y+3);
-        reflection.closePath();
-        button.setPaint(new GradientPaint(bounds.x,bounds.y,new Color(216,252,255,active?48:32),
-                bounds.x,bounds.y+16,new Color(135,226,255,0)));
-        button.fill(reflection);
-
-        // Hai nét Bezier rất mảnh gợi dòng năng lượng dưới nước, không thêm biểu tượng.
-        Path2D wave=new Path2D.Double();
-        wave.moveTo(bounds.x+bounds.width*.13,bounds.y+bounds.height*.69);
-        wave.curveTo(bounds.x+bounds.width*.27,bounds.y+bounds.height*.36,
-                bounds.x+bounds.width*.40,bounds.y+bounds.height*.87,
-                bounds.x+bounds.width*.54,bounds.y+bounds.height*.54);
-        wave.curveTo(bounds.x+bounds.width*.68,bounds.y+bounds.height*.23,
-                bounds.x+bounds.width*.80,bounds.y+bounds.height*.76,
-                bounds.x+bounds.width*.89,bounds.y+bounds.height*.42);
-        button.setColor(new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),active?42:25));
-        button.setStroke(new BasicStroke(1.1f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-        button.draw(wave);
-        Path2D secondWave=new Path2D.Double();
-        secondWave.moveTo(bounds.x+bounds.width*.18,bounds.y+bounds.height*.80);
-        secondWave.curveTo(bounds.x+bounds.width*.31,bounds.y+bounds.height*.61,
-                bounds.x+bounds.width*.43,bounds.y+bounds.height*.91,
-                bounds.x+bounds.width*.56,bounds.y+bounds.height*.70);
-        button.setColor(new Color(185,245,255,active?26:15));
-        button.setStroke(new BasicStroke(.8f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-        button.draw(secondWave);
-        button.setClip(oldClip);
-
-        // Một viền chính mảnh; độ sáng thay đổi theo mục đang tương tác.
-        button.setColor(new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),
-                selected?225:hovered?190:135));
-        button.setStroke(new BasicStroke(selected?1.8f:1.25f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
+        button.setColor(active||primary?MENU_CYAN:MENU_BORDER);
+        button.setStroke(new BasicStroke(active?2f:1f));
         button.draw(silhouette);
-
-        if(hovered){
-            oldClip=button.getClip();
-            button.clip(silhouette);
-            button.setPaint(new RadialGradientPaint(
-                    new Point2D.Float(bounds.x+bounds.width*.22f,bounds.y+bounds.height/2f),bounds.width*.62f,
-                    new float[]{0f,.55f,1f},
-                    new Color[]{
-                        new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),38+pulse),
-                        new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),12),
-                        new Color(accent.getRed(),accent.getGreen(),accent.getBlue(),0)
-                    }));
-            button.fillRect(bounds.x,bounds.y,bounds.width,bounds.height);
-            button.setClip(oldClip);
-        }
-
-        if(selected){
-            button.setColor(new Color(220,252,255,115+pulse));
-            button.setStroke(new BasicStroke(1.45f,BasicStroke.CAP_ROUND,BasicStroke.JOIN_ROUND));
-            button.draw(silhouette);
-        }
+        if(selected)button.fillRoundRect(bounds.x+19,bounds.y+17,4,20,4,4);
         if(pressed){
-            button.setColor(new Color(220,252,255,48));
+            button.setColor(new Color(255,255,255,28));
             button.fill(silhouette);
         }
-
-        // Chỉ dùng nhãn chữ, căn tâm theo cả chiều ngang lẫn chiều dọc.
-        button.setColor(new Color(244,253,255,active?255:238));
-        button.setFont(new Font("Dialog",Font.BOLD,index==0?20:19));
+        button.setColor(new Color(239,252,253));
+        button.setFont(new Font("Dialog",Font.BOLD,primary?21:18));
         FontMetrics metrics=button.getFontMetrics();
         int baseline=bounds.y+(bounds.height-metrics.getHeight())/2+metrics.getAscent();
         button.drawString(label,bounds.x+(bounds.width-metrics.stringWidth(label))/2,baseline);
@@ -323,7 +290,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
 
     /** Vẽ danh sách tối đa mười điểm cao lấy từ SQLite. */
     private void drawHighScoresScreen(Graphics2D g){
-        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,42));center(g,"BẢNG XẾP HẠNG",W/2,82);
+        drawSubScreenTitle(g,"BẢNG XẾP HẠNG",42,82);
         panel(g,220,115,840,470);
         g.setColor(new Color(130,225,255));g.setFont(new Font("Dialog",Font.BOLD,15));
         g.drawString("HẠNG",255,155);g.drawString("NGƯỜI CHƠI",350,155);g.drawString("ĐIỂM",650,155);
@@ -345,12 +312,14 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
             center(g,"Chưa có điểm nào được ghi nhận",W/2,350);
         }
         g.setColor(new Color(130,225,255));g.setFont(new Font("Dialog",Font.BOLD,14));
+        panel(g,485,597,310,34);
+        g.setColor(new Color(190,240,255));
         center(g,"ESC để quay lại menu chính",W/2,620);
     }
 
     /** Render the settings screen with only implemented display/control actions. */
     private void drawSettingsScreen(Graphics2D g){
-        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,40));center(g,"CÀI ĐẶT",W/2,82);
+        drawSubScreenTitle(g,"CÀI ĐẶT",40,82);
         panel(g,70,105,1140,500);
 
         g.setColor(new Color(120,230,255));g.setFont(new Font("Dialog",Font.BOLD,19));
@@ -365,6 +334,19 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.drawString("Phím bắn • Phím di chuyển • Chuột • Tự động bắn",110,292);
         drawActionButton(g,110,315,250,46,"MỞ ĐIỀU KHIỂN");
 
+        CauHinhDieuKhien audio=CauHinhDieuKhien.getInstance();
+        g.setColor(new Color(120,230,255));g.setFont(new Font("Dialog",Font.BOLD,19));
+        g.drawString("ÂM THANH",110,390);
+        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,15));
+        g.drawString("BẬT/TẮT",110,426);
+        drawToggle(g,290,402,audio.isAudioEnabled(),true);
+        g.drawString("NHẠC NỀN  "+audio.getMusicVolume()+"%",110,474);
+        drawActionButton(g,290,452,48,36,"-");
+        drawActionButton(g,348,452,48,36,"+");
+        g.drawString("HIỆU ỨNG  "+audio.getEffectsVolume()+"%",110,528);
+        drawActionButton(g,290,506,48,36,"-");
+        drawActionButton(g,348,506,48,36,"+");
+
         g.setColor(new Color(255,190,115));g.setFont(new Font("Dialog",Font.BOLD,19));
         g.drawString("HƯỚNG DẪN",650,150);
         g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,14));
@@ -375,20 +357,28 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.drawString("VẬT PHẨM    Nhặt đạn, khiên, tốc độ, cào, sao",650,300);
         g.drawString("MỤC TIÊU    Vượt 10 cấp và hạ Cá Vua",650,328);
         g.drawString("Chú ý: vật phẩm rơi có thể được giữ sang cấp.",650,356);
+        g.setColor(MENU_CYAN);
+        g.setFont(new Font("Dialog",Font.BOLD,19));
+        g.drawString("CHẤT LƯỢNG ĐỒ HỌA",650,405);
+        for(int i=0;i<QUALITIES.length;i++){
+            Rectangle bounds=qualityBounds(i);
+            String label=(QUALITIES[i]==audio.getChatLuong()?"✓ ":"")+QUALITIES[i].label;
+            drawActionButton(g,bounds.x,bounds.y,bounds.width,bounds.height,label);
+        }
 
         drawActionButton(g,495,520,290,48,"QUAY LẠI");
     }
 
     /** Render the dedicated two-column control remapping screen. */
     private void drawControlsScreen(Graphics2D g){
-        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,38));center(g,"ĐIỀU CHỈNH ĐIỀU KHIỂN",W/2,70);
+        drawSubScreenTitle(g,"ĐIỀU CHỈNH ĐIỀU KHIỂN",38,70);
         panel(g,70,92,1140,525);
         CauHinhDieuKhien c=CauHinhDieuKhien.getInstance();
 
         drawControlSection(g,90,110,520,175,"TẤN CÔNG",new Color(255,190,115));
         g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,17));
         g.drawString("GÁN PHÍM BẮN",115,195);
-        drawBindingButton(g,350,164,220,42,10,controlShootName(c));
+        drawBindingButton(g,350,164,220,42,10,c.getShootBindingText());
         g.drawString("TỰ ĐỘNG BẮN",115,250);
         drawToggle(g,350,226,c.isAutoShoot(),true);
 
@@ -437,21 +427,28 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
             g.setColor(new Color(255,190,75,210));g.fillRoundRect(x,y,w,h,12,12);
             g.setColor(new Color(255,230,150));
         }else{
-            g.setColor(new Color(8,69,105,235));g.fillRoundRect(x,y,w,h,12,12);
-            g.setColor(new Color(95,210,240));
+            g.setColor(new Color(12,57,76,240));g.fillRoundRect(x,y,w,h,12,12);
+            g.setColor(MENU_CYAN);
         }
         g.drawRoundRect(x,y,w,h,12,12);
-        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,13));
+        g.setColor(waiting?new Color(4,21,38):Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,13));
         center(g,waiting?"NHẤN PHÍM...":label,x+w/2,y+h/2+5);
     }
 
     private void drawActionButton(Graphics2D g,int x,int y,int w,int h,String label){
+        drawActionButton(g,x,y,w,h,label,false,false,false);
+    }
+
+    private void drawActionButton(Graphics2D g,int x,int y,int w,int h,String label,
+                                  boolean active,boolean hovered,boolean pressed){
+        if(pressed)y+=2;
         Polygon button=new Polygon(
                 new int[]{x+12,x+w-12,x+w,x+w,x+w-12,x+12,x,x},
                 new int[]{y,y,y+12,y+h-12,y+h,y+h,y+h-12,y+12},8);
-        g.setColor(new Color(8,69,105,235));g.fill(button);
-        g.setColor(new Color(95,210,240));g.draw(button);
-        g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,13));
+        g.setColor(active?new Color(23,89,104):hovered?new Color(19,72,92):new Color(12,57,76,240));
+        g.fill(button);
+        g.setColor(active||hovered?MENU_CYAN.brighter():MENU_CYAN);g.draw(button);
+        g.setColor(active?MENU_CYAN:Color.WHITE);g.setFont(new Font("Dialog",Font.BOLD,13));
         center(g,label,x+w/2,y+h/2+5);
     }
 
@@ -468,51 +465,77 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         return fullscreenEnabled;
     }
 
-    private String controlShootName(CauHinhDieuKhien c){
-        if(c.getShootMouseButton()==MouseEvent.BUTTON1)return "CHUỘT TRÁI";
-        if(c.getShootMouseButton()==MouseEvent.BUTTON3)return "CHUỘT PHẢI";
-        return c.getShoot()==0?"CHƯA GÁN":KeyEvent.getKeyText(c.getShoot());
-    }
-
     private void showBindingError(String conflict){
         String message=conflict.startsWith("Phím này")||conflict.startsWith("Chỉ hỗ trợ")
                 ? "Không thể gán: "+conflict+"."
                 : "Phím đã được sử dụng bởi "+conflict+". Vui lòng chọn phím khác.";
-        JOptionPane.showMessageDialog(this,message,"Không thể gán phím",JOptionPane.WARNING_MESSAGE);
+        PopupTroChoi.thongBao(this,"Không thể gán phím",message);
     }
 
     private void panel(Graphics2D g,int x,int y,int w,int h){
         Polygon frame=new Polygon(
                 new int[]{x+22,x+w-22,x+w,x+w,x+w-22,x+22,x,x},
                 new int[]{y,y,y+22,y+h-22,y+h,y+h,y+h-22,y+22},8);
-        g.setColor(new Color(3,25,62,225));g.fill(frame);
-        g.setColor(new Color(80,190,255));g.setStroke(new BasicStroke(2));g.draw(frame);
+        g.setColor(new Color(5,25,43,239));g.fill(frame);
+        g.setColor(MENU_BORDER);g.setStroke(new BasicStroke(2));g.draw(frame);
+    }
+
+    private void drawSubScreenTitle(Graphics2D g,String title,int size,int baseline){
+        g.setFont(new Font("Dialog",Font.BOLD,size));
+        int width=g.getFontMetrics().stringWidth(title)+58;
+        panel(g,(W-width)/2,baseline-43,width,58);
+        g.setColor(Color.WHITE);
+        center(g,title,W/2,baseline);
     }
 
     private void handleSettingsClick(int x,int y){
         if(new Rectangle(290,164,194,36).contains(x,y)){
+            playUiClick();
             if(toggleFullscreenAction!=null)toggleFullscreenAction.run();
             repaint();
             return;
         }
-        if(new Rectangle(110,315,250,46).contains(x,y)){showControlScreen();return;}
-        if(new Rectangle(495,520,290,48).contains(x,y)){showMainMenu();return;}
+        CauHinhDieuKhien audio=CauHinhDieuKhien.getInstance();
+        for(int i=0;i<QUALITIES.length;i++){
+            if(qualityBounds(i).contains(x,y)){
+                audio.setChatLuong(QUALITIES[i]);
+                audio.save();
+                playUiClick();
+                repaint();
+                return;
+            }
+        }
+        if(new Rectangle(290,402,194,36).contains(x,y)){
+            playUiClick();
+            audio.setAudioEnabled(!audio.isAudioEnabled());
+            audio.save();
+            vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().applyConfig();
+            if(audio.isAudioEnabled())vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().playMusic(
+                    vn.dachienkhonggian.dieukhien.QuanLyAmThanh.AmThanh.MUSIC_MENU);
+            repaint();return;
+        }
+        if(new Rectangle(290,452,48,36).contains(x,y)){playUiClick();audio.setMusicVolume(audio.getMusicVolume()-10);audio.save();vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().applyConfig();repaint();return;}
+        if(new Rectangle(348,452,48,36).contains(x,y)){playUiClick();audio.setMusicVolume(audio.getMusicVolume()+10);audio.save();vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().applyConfig();repaint();return;}
+        if(new Rectangle(290,506,48,36).contains(x,y)){playUiClick();audio.setEffectsVolume(audio.getEffectsVolume()-10);audio.save();vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().applyConfig();repaint();return;}
+        if(new Rectangle(348,506,48,36).contains(x,y)){playUiClick();audio.setEffectsVolume(audio.getEffectsVolume()+10);audio.save();vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().applyConfig();repaint();return;}
+        if(new Rectangle(110,315,250,46).contains(x,y)){playUiClick();showControlScreen();return;}
+        if(new Rectangle(495,520,290,48).contains(x,y)){playUiClick();showMainMenu();return;}
     }
 
     private void handleControlClick(int x,int y){
         CauHinhDieuKhien c=CauHinhDieuKhien.getInstance();
-        if(new Rectangle(350,164,220,42).contains(x,y)){waitingControl=10;repaint();return;}
-        if(new Rectangle(350,226,194,36).contains(x,y)){c.setAutoShoot(!c.isAutoShoot());c.save();repaint();return;}
-        if(new Rectangle(950,160,190,40).contains(x,y)){waitingControl=4;repaint();return;}
-        if(new Rectangle(950,206,190,40).contains(x,y)){waitingControl=5;repaint();return;}
-        if(new Rectangle(950,252,190,40).contains(x,y)){waitingControl=6;repaint();return;}
-        if(new Rectangle(190,360,150,40).contains(x,y)){waitingControl=0;repaint();return;}
-        if(new Rectangle(440,360,150,40).contains(x,y)){waitingControl=1;repaint();return;}
-        if(new Rectangle(190,420,150,40).contains(x,y)){waitingControl=2;repaint();return;}
-        if(new Rectangle(440,420,150,40).contains(x,y)){waitingControl=3;repaint();return;}
-        if(new Rectangle(950,393,194,36).contains(x,y)){c.setMouseMovement(!c.isMouseMovement());c.save();repaint();return;}
-        if(new Rectangle(375,545,250,48).contains(x,y)){c.restoreDefaults();waitingControl=-1;repaint();return;}
-        if(new Rectangle(655,545,250,48).contains(x,y)){showSettingsScreen();repaint();return;}
+        if(new Rectangle(350,164,220,42).contains(x,y)){playUiClick();waitingControl=10;repaint();return;}
+        if(new Rectangle(350,226,194,36).contains(x,y)){playUiClick();c.setAutoShoot(!c.isAutoShoot());c.save();repaint();return;}
+        if(new Rectangle(950,160,190,40).contains(x,y)){playUiClick();waitingControl=4;repaint();return;}
+        if(new Rectangle(950,206,190,40).contains(x,y)){playUiClick();waitingControl=5;repaint();return;}
+        if(new Rectangle(950,252,190,40).contains(x,y)){playUiClick();waitingControl=6;repaint();return;}
+        if(new Rectangle(190,360,150,40).contains(x,y)){playUiClick();waitingControl=0;repaint();return;}
+        if(new Rectangle(440,360,150,40).contains(x,y)){playUiClick();waitingControl=1;repaint();return;}
+        if(new Rectangle(190,420,150,40).contains(x,y)){playUiClick();waitingControl=2;repaint();return;}
+        if(new Rectangle(440,420,150,40).contains(x,y)){playUiClick();waitingControl=3;repaint();return;}
+        if(new Rectangle(950,393,194,36).contains(x,y)){playUiClick();c.setMouseMovement(!c.isMouseMovement());c.save();repaint();return;}
+        if(new Rectangle(375,545,250,48).contains(x,y)){playUiClick();c.restoreDefaults();waitingControl=-1;repaint();return;}
+        if(new Rectangle(655,545,250,48).contains(x,y)){playUiClick();showSettingsScreen();repaint();return;}
     }
 
     /** Yêu cầu Swing vẽ lại để phản ánh mục được chọn mới. */
@@ -525,7 +548,86 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         showingHighScores=false;
         showingSettings=false;
         showingControls=false;
+        showingReference=false;
+        setCursor(Cursor.getDefaultCursor());
         repaint();
+    }
+
+    private Rectangle qualityBounds(int index){return new Rectangle(650+174*index,420,152,40);}
+
+    private Rectangle referenceTabBounds(int index){return new Rectangle(112+265*index,108,246,36);}
+
+    private int referenceAction(int[] point){
+        if(point==null)return -1;
+        if(REFERENCE_BACK.contains(point[0],point[1]))return REFERENCE_BACK_ACTION;
+        if(!showingAchievements){
+            for(int i=0;i<BachKhoaBienSau.TABS.size();i++)
+                if(referenceTabBounds(i).contains(point[0],point[1]))return i;
+        }
+        return -1;
+    }
+
+    public void showReference(boolean achievementsPage){
+        showingMainMenu=false;
+        showingReference=true;
+        showingAchievements=achievementsPage;
+        referenceHover=-1;
+        referencePress=-1;
+        referenceDragging=false;
+        if(!achievementsPage)encyclopedia.select(0);
+        setCursor(Cursor.getDefaultCursor());
+        if(achievementsPage){
+            try { achievements=vn.dachienkhonggian.luutru.kho.KhoThanhTuu.doc(); }
+            catch(java.sql.SQLException e){achievements=null;System.err.println("Không thể đọc thành tựu: "+e.getMessage());}
+        }
+        repaint();
+    }
+
+    private void drawReference(Graphics2D g){
+        drawSubScreenTitle(g,showingAchievements?"THÀNH TỰU":"BÁCH KHOA BIỂN SÂU",38,82);
+        panel(g,70,100,1140,495);
+        if(showingAchievements){
+            drawAchievements(g);
+        }else{
+            g.setColor(new Color(4,20,32,245));
+            g.fillRoundRect(82,150,1126,438,16,16);
+            for(int i=0;i<BachKhoaBienSau.TABS.size();i++){
+                Rectangle tab=referenceTabBounds(i);
+                drawActionButton(g,tab.x,tab.y,tab.width,tab.height,BachKhoaBienSau.TABS.get(i),
+                        i==encyclopedia.tab(),i==referenceHover,i==referencePress);
+            }
+            encyclopedia.draw(g);
+        }
+        drawActionButton(g,REFERENCE_BACK.x,REFERENCE_BACK.y,REFERENCE_BACK.width,REFERENCE_BACK.height,
+                "QUAY LẠI",false,referenceHover==REFERENCE_BACK_ACTION,referencePress==REFERENCE_BACK_ACTION);
+    }
+
+    private void drawAchievements(Graphics2D g){
+        g.setFont(new Font("Dialog",Font.BOLD,18));
+        if(achievements==null){
+            g.setColor(Color.WHITE);
+            g.drawString("Chưa đọc được tiến trình thành tựu.",138,162);
+            return;
+        }
+        achievement(g,0,"Thợ săn biển sâu",achievements.quai(),100);
+        achievement(g,1,"Thu thập vật phẩm",achievements.vatPham(),30);
+        achievement(g,2,"Đánh bại Cá Vua và hoàn thành 10 cấp",achievements.thang(),1);
+        achievement(g,3,"Hoàn thành một cấp không trúng đòn",achievements.capSach(),1);
+        achievement(g,4,"Chiến thắng khi còn một mạng",achievements.motMang()?1:0,1);
+        achievement(g,5,"Chiến thắng nhiều ván",achievements.thang(),5);
+        g.setColor(MENU_CYAN);
+        g.drawString("Kỷ lục trên máy  "+achievements.kyLuc(),138,554);
+    }
+
+    private void achievement(Graphics2D g,int index,String title,long progress,int target){
+        int y=160+62*index;
+        g.setColor(progress>=target?MENU_CYAN:Color.WHITE);
+        g.drawString(title,138,y);
+        g.drawString(progress>=target?"ĐÃ ĐẠT":progress+" / "+target,970,y);
+        g.setColor(new Color(33,74,94));
+        g.fillRect(138,y+11,993,4);
+        g.setColor(MENU_BORDER);
+        g.fillRect(138,y+11,(int)(993*Math.min(progress/(double)target,1)),4);
     }
     /** Lưu danh sách cần vẽ rồi chuyển sang bảng xếp hạng. */
     public void showHighScoresScreen(List<DiemCao> scores){
@@ -556,8 +658,6 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         waitingControl=-1;
         repaint();
     }
-    /** Dừng timer khi menu bị thay thế hoặc ứng dụng đóng. */
-    public void stopAnimation(){}
     /** Chuyển phím cho presenter và thực thi lệnh thoát nếu được chọn. */
     private void dispatchKey(int keyCode){
         presenter.onKeyPressed(keyCode);
@@ -573,6 +673,26 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     public void setFullscreenEnabled(boolean enabled){fullscreenEnabled=enabled;repaint();}
     /** Cập nhật trạng thái nhấn rồi chuyển phím cho presenter để xử lý chức năng. */
     @Override public void keyPressed(KeyEvent e){
+        if(showingReference){
+            int key=e.getKeyCode();
+            if(key==KeyEvent.VK_ESCAPE || key==KeyEvent.VK_BACK_SPACE){
+                showMainMenu();
+            }else if(!showingAchievements){
+                switch(key){
+                    case KeyEvent.VK_LEFT -> encyclopedia.select(encyclopedia.tab()-1);
+                    case KeyEvent.VK_RIGHT -> encyclopedia.select(encyclopedia.tab()+1);
+                    case KeyEvent.VK_UP -> encyclopedia.scrollBy(-50);
+                    case KeyEvent.VK_DOWN -> encyclopedia.scrollBy(50);
+                    case KeyEvent.VK_PAGE_UP -> encyclopedia.scrollBy(-396);
+                    case KeyEvent.VK_PAGE_DOWN -> encyclopedia.scrollBy(396);
+                    case KeyEvent.VK_HOME -> encyclopedia.scrollToEnd(false);
+                    case KeyEvent.VK_END -> encyclopedia.scrollToEnd(true);
+                    default -> { return; }
+                }
+                repaint();
+            }
+            return;
+        }
         if(showingControls){
             CauHinhDieuKhien c=CauHinhDieuKhien.getInstance();
             if(waitingControl>=0){
@@ -595,6 +715,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         }
         if(e.getKeyCode()==KeyEvent.VK_ENTER||e.getKeyCode()==KeyEvent.VK_SPACE){
             pressedOption=presenter.getSelectedOption();
+            playUiClick();
             repaint();
         }
         dispatchKey(e.getKeyCode());
@@ -625,4 +746,9 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     public boolean isStartGame(){return presenter.isStartGame();}
     /** Xóa cờ bắt đầu sau khi bộ điều khiển đã chuyển sang màn gameplay. */
     public void resetStartGame(){presenter.resetStartGame();}
+
+    private void playUiClick(){
+        vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance()
+                .playEffect(vn.dachienkhonggian.dieukhien.QuanLyAmThanh.AmThanh.UI_CLICK);
+    }
 }

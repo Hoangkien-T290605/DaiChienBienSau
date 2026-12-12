@@ -53,9 +53,11 @@ try {
     if ($LASTEXITCODE -ne 0) {
         throw "Tạo JAR cho gói EXE thất bại (mã lỗi $LASTEXITCODE)."
     }
-    & $jarTool uf $stagedJar -C $projectDir 'diem_cao_tro_choi.db'
-    if ($LASTEXITCODE -ne 0) {
-        throw "Đóng gói dữ liệu điểm hiện tại thất bại (mã lỗi $LASTEXITCODE)."
+    if (Test-Path -LiteralPath (Join-Path $projectDir 'diem_cao_tro_choi.db') -PathType Leaf) {
+        & $jarTool uf $stagedJar -C $projectDir 'diem_cao_tro_choi.db'
+        if ($LASTEXITCODE -ne 0) {
+            throw "Đóng gói dữ liệu điểm hiện tại thất bại (mã lỗi $LASTEXITCODE)."
+        }
     }
     Copy-Item -LiteralPath $sqlitePath -Destination $stagingDir
     Remove-Item -LiteralPath $packageManifest -Force
