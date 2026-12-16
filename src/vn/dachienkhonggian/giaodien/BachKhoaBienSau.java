@@ -14,10 +14,13 @@ import static vn.dachienkhonggian.mohinh.BossCuoi.DonTanCong.*;
 
 /** Danh mục cuộn của menu, lấy hình và thông số từ các đối tượng chiến đấu. */
 final class BachKhoaBienSau {
+    // Thứ tự thẻ trùng với các chỉ số trong select. VIEWPORT giới hạn vùng đọc, TRACK là rãnh cuộn.
     static final List<String> TABS=List.of("CHIẾN CƠ","KẺ ĐỊCH","KỸ NĂNG","VẬT PHẨM");
     private static final Rectangle VIEWPORT=new Rectangle(91,157,1097,424);
     private static final Rectangle TRACK=new Rectangle(1195,157,10,424);
+    // Khoảng cách giữa các hàng và chiều cao riêng cho thẻ thường, thẻ rộng và thẻ Cá Vua.
     private static final int GAP=12, CARD_HEIGHT=196, WIDE_HEIGHT=133, BOSS_HEIGHT=176;
+    // Bảng màu và phông chữ phân biệt tiêu đề, thông số, nội dung và chú thích ảnh.
     private static final Color CARD=new Color(11,36,53);
     private static final Color LINE=new Color(39,86,102);
     private static final Color CYAN=new Color(118,232,221);
@@ -27,21 +30,29 @@ final class BachKhoaBienSau {
     private static final Font DETAIL=new Font("Dialog",Font.PLAIN,16);
     private static final Font STATS=new Font("Dialog",Font.BOLD,15);
     private static final Font CAPTION=new Font("Dialog",Font.PLAIN,12);
+    /** Một hình minh họa gồm chú thích caption và tên ảnh sprite hoặc hiệu ứng effect. */
     private record Visual(String caption,String sprite,HieuUng effect) {}
+    /** Thẻ chứa tên name, thông số facts, danh sách hình images và các đoạn giải thích text. */
     private record Card(String name,String facts,List<Visual> images,List<String> text) {}
+    /** Một hàng có chiều cao height và danh sách cards gồm một thẻ rộng hoặc hai thẻ cạnh nhau. */
     private record Row(int height,List<Card> cards) {}
 
+    // Giữ các mẫu hiệu ứng đứng yên để minh họa mà không cần chạy mô phỏng trong menu.
     private final HieuUng shield=still(TrinhDieuPhoiTroChoi.SHIELD_EFFECT);
     private final HieuUng boost=still(TrinhDieuPhoiTroChoi.BOOST_EFFECT);
     private final HieuUng claw=still(TrinhDieuPhoiTroChoi.CLAW_EFFECT);
     private final HieuUng pickup=still(VatPham.PICKUP_EFFECT);
     private final HieuUng defeat=still(HieuUng.Loai.NO);
+    // Chỉ số thẻ, độ cuộn hiện tại và độ cuộn tối đa tính theo nội dung của các hàng rows.
     private int tab,scroll,maxScroll;
     private List<Row> rows=List.of();
 
+    /** Trả về chỉ số thẻ đang xem để menu tô sáng và xử lý phím chuyển thẻ. */
     int tab(){return tab;}
 
+    /** Chọn thẻ theo index, quay vòng ở hai đầu, tạo nội dung và đưa vùng đọc về đầu trang. */
     void select(int index){
+        // floorMod vẫn cho chỉ số hợp lệ khi nhấn trái từ thẻ 0.
         tab=Math.floorMod(index,TABS.size());
         scroll=0;
         rows=switch(tab){
@@ -50,22 +61,31 @@ final class BachKhoaBienSau {
             case 3 -> items();
             default -> ship();
         };
+        // Cộng chiều cao các hàng, bỏ khe cuối rồi trừ chiều cao vùng đọc. Trang ngắn không cần cuộn.
         maxScroll=Math.max(0,rows.stream().mapToInt(row->row.height()+GAP).sum()-GAP-VIEWPORT.height);
     }
 
+    /** Cho biết điểm x, y thuộc vùng đọc hoặc rãnh cuộn hay không. */
     boolean contains(int x,int y){return VIEWPORT.contains(x,y) || TRACK.contains(x,y);}
+    /** Chỉ nhận điểm x, y trên thanh cuộn khi nội dung dài hơn vùng đọc. */
     boolean scrollbarContains(int x,int y){return maxScroll>0 && TRACK.contains(x,y);}
+    /** Cuộn thêm delta pixel, giới hạn trong khoảng từ đầu đến cuối trang. */
     void scrollBy(int delta){scroll=Math.clamp(scroll+delta,0,maxScroll);}
+    /** Đưa trang xuống cuối nếu end bật, ngược lại trở về đầu. */
     void scrollToEnd(boolean end){scroll=end?maxScroll:0;}
+    /** Đổi tung độ y trên rãnh thành tỷ lệ đã cuộn rồi giới hạn vào khoảng cho phép. */
     void positionScrollbar(int y){
         scroll=Math.clamp((int)Math.round(maxScroll*(y-TRACK.y)/(double)TRACK.height),0,maxScroll);
     }
 
+    /** Vẽ các hàng nhìn thấy trên g cùng thanh cuộn nếu cần. */
     void draw(Graphics2D g){
         Graphics2D body=(Graphics2D)g.create();
+        // Cắt vùng vẽ rồi dịch hàng đầu lên một khoảng đúng bằng độ cuộn.
         body.clip(VIEWPORT);
         int y=VIEWPORT.y-scroll;
         for(Row row:rows){
+            // Chỉ vẽ hàng giao với khung. Nếu có hai thẻ, trừ khe giữa trước khi chia đôi chiều rộng.
             if(y+row.height()>VIEWPORT.y && y<VIEWPORT.y+VIEWPORT.height){
                 int width=row.cards().size()==1?VIEWPORT.width:(VIEWPORT.width-GAP)/2;
                 for(int i=0;i<row.cards().size();i++){
@@ -76,6 +96,7 @@ final class BachKhoaBienSau {
         }
         body.dispose();
         if(maxScroll>0){
+            // Nội dung càng dài thì nút kéo càng ngắn, tối thiểu 34 pixel. Vị trí nút tỷ lệ với độ cuộn.
             int thumb=Math.max(34,TRACK.height*TRACK.height/(TRACK.height+maxScroll));
             int top=TRACK.y+(TRACK.height-thumb)*scroll/maxScroll;
             g.setColor(LINE);
@@ -85,6 +106,7 @@ final class BachKhoaBienSau {
         }
     }
 
+    /** Vẽ thẻ card trên g tại x, y trong khung rộng width và cao height. */
     private static void drawCard(Graphics2D g,Card card,int x,int y,int width,int height){
         g.setColor(CARD);
         g.fillRoundRect(x,y,width,height,14,14);
@@ -94,12 +116,14 @@ final class BachKhoaBienSau {
         g.setFont(TITLE);
         g.drawString(card.name(),x+17,y+31);
 
+        // Chọn kích thước ảnh theo dạng thẻ, sau mỗi ảnh dịch sang phải để chừa chỗ cho ảnh kế.
         boolean wide=width>800;
         int size=wide && height==WIDE_HEIGHT?68:wide?110:82;
         int visualX=x+16, visualY=y+43;
         for(Visual visual:card.images()){
             g.setColor(new Color(6,23,34));
             g.fillRoundRect(visualX,visualY,size,size,12,12);
+            // Ảnh tĩnh được căn vừa ô. Với hiệu ứng, dời gốc về tâm ô trước khi vẽ mẫu.
             if(visual.sprite()!=null){
                 TaiNguyenAnh.drawFit(g,visual.sprite(),visualX+4,visualY+4,size-8,size-8);
             }else{
@@ -113,6 +137,7 @@ final class BachKhoaBienSau {
             g.drawString(visual.caption(),visualX+(size-g.getFontMetrics().stringWidth(visual.caption()))/2,visualY+size+16);
             visualX+=size+10;
         }
+        // Dùng chiều ngang còn trống bên phải ảnh để xuống dòng thông số và từng đoạn mô tả.
         int textX=card.images().isEmpty()?x+17:visualX+4;
         int textWidth=x+width-textX-18;
         g.setFont(STATS);
@@ -125,12 +150,15 @@ final class BachKhoaBienSau {
         }
     }
 
+    /** Vẽ text trên g từ x, y trong bề rộng width với bước dòng leading, trả về tung độ trống tiếp theo. */
     private static int drawWrapped(Graphics2D g,String text,int x,int y,int width,int leading){
         var metrics=g.getFontMetrics();
+        // Dùng điểm ngắt dòng tiếng Việt để tránh tách chữ tùy tiện khi đo bề rộng.
         java.text.BreakIterator words=java.text.BreakIterator.getLineInstance(java.util.Locale.forLanguageTag("vi"));
         words.setText(text);
         int start=words.first(),last=start;
         for(int end=words.next();end!=java.text.BreakIterator.DONE;end=words.next()){
+            // Khi đoạn thử quá dài, vẽ đến điểm ngắt trước đó rồi chuyển phần còn lại sang dòng mới.
             if(last>start && metrics.stringWidth(text.substring(start,end).stripTrailing())>width){
                 g.drawString(text.substring(start,last).strip(),x,y);
                 y+=leading;
@@ -138,6 +166,7 @@ final class BachKhoaBienSau {
             }
             last=end;
         }
+        // In nốt dòng cuối vì không còn điểm ngắt tiếp theo để kích hoạt nhánh vượt chiều rộng.
         if(last>start){
             g.drawString(text.substring(start,last).strip(),x,y);
             y+=leading;
@@ -145,6 +174,7 @@ final class BachKhoaBienSau {
         return y;
     }
 
+    /** Trả về các hàng giới thiệu tàu, trạng thái bảo vệ, hai loại đạn và điều khiển hiện tại. */
     private List<Row> ship(){
         var c=CauHinhDieuKhien.getInstance();
         Card normal=card("Chiến cơ mèo",PLAYER_STARTING_LIVES+" mạng • "+PLAYER_SPEED_PX_PER_SECOND+" px/giây",
@@ -157,6 +187,7 @@ final class BachKhoaBienSau {
         Card boosted=card("Chiến cơ tăng tốc","×"+PLAYER_BOOST_MULTIPLIER+" • "+PLAYER_BOOST_SPEED_PX_PER_SECOND+" px/giây",
                 List.of(sprite("Chiến cơ",NguoiChoi.sprite(false)),effect("Loang nước",boost)),
                 "Loang nước khi kích hoạt. Tốc độ trở về cơ bản sau "+seconds(PLAYER_BOOST_DURATION_MS)+".");
+        // So sánh sát thương và ảnh đạn bằng các hằng đang dùng khi tạo đạn.
         Card regular=card("Đạn thường",PLAYER_NORMAL_DAMAGE+" sát thương/làn • "+speed(PLAYER_BULLET_PX_PER_SECOND),
                 List.of(sprite("Đạn thường",DanNguoiChoi.sprite(false)),effect("Trúng đạn",pickup)),
                 "Bay thẳng lên. Bắn mỗi "+seconds(PLAYER_SHOOT_INTERVAL_MS)+" khi giữ phím bắn hoặc bật tự động.");
@@ -166,6 +197,7 @@ final class BachKhoaBienSau {
         Card respawn=card("Bất tử hồi sinh",seconds(PLAYER_RESPAWN_INVULNERABILITY_MS)+" bảo vệ",
                 List.of(sprite("Sprite bảo vệ",NguoiChoi.sprite(true))),
                 "Sau khi mất mạng và còn lượt hồi sinh, chiến cơ được bảo vệ và nhấp nháy lúc đầu.");
+        // Đọc cấu hình tại lúc dựng thẻ để phản ánh các phím mà người chơi đã đổi.
         Card controls=card("Điều khiển hiện tại",c.isMouseMovement()?"Đang di chuyển bằng chuột":"Đang di chuyển bằng bàn phím",
                 List.of(),
                 "Bàn phím: "+key(c.getUp())+" / "+key(c.getDown())+" / "+key(c.getLeft())+" / "+key(c.getRight())
@@ -176,6 +208,7 @@ final class BachKhoaBienSau {
         return List.of(row(normal,shielded),row(boosted,regular),row(gold,respawn),new Row(BOSS_HEIGHT,List.of(controls)));
     }
 
+    /** Trả về các thẻ quái, hiệu ứng kết liễu, ba giai đoạn và bốn nhóm đòn của Cá Vua. */
     private List<Row> enemies(){
         Card boss=card("Cá Vua Biển Sâu",BossCuoi.MAX_HEALTH+" HP • tiến vào ở "+speed(BOSS_ENTRY_PX_PER_SECOND),
                 List.of(sprite("Cá Vua",BossCuoi.SPRITE_LEFT)),
@@ -184,6 +217,7 @@ final class BachKhoaBienSau {
                 phase(3,"< "+BossCuoi.PHASE_TWO_MIN_HEALTH+" HP","lưới và bão đạn"),
                 "HUD báo trước "+TrinhDieuPhoiTroChoi.BOSS_WARNING_MS+" ms với loạt từ "
                         +TrinhDieuPhoiTroChoi.BOSS_WARNING_MIN_SHOTS+" viên. Cột sáng chỉ đường đạn lưới.");
+        // Dùng hypot để tính độ lớn vận tốc từ thành phần dọc và giới hạn ngắm ngang.
         Card first=attack("Chiêu 1 · Đạn thẳng và tỏa",THANG,
                 Math.round(BossCuoi.FIRST_FAN_FORWARD)+"–"+Math.round(Math.hypot(BossCuoi.FIRST_FORWARD,BossCuoi.FIRST_AIM_LIMIT))+" px/giây",
                 "Pha 1 luân phiên "+THANG.shots+" viên ngắm và "+THANG_TOA.shots+" viên gồm đạn ngắm cùng dải tỏa.",
@@ -199,6 +233,7 @@ final class BachKhoaBienSau {
         Card grid=attack("Chiêu 4 · Lưới đạn",LUOI,speed(LUOI.projectile.maxPixelsPerSecond()),
                 "Pha 3, "+TrinhDieuPhoiTroChoi.bossGridShotCount()+" viên rơi thẳng dọc các cột cảnh báo.",
                 "Đi vào hành lang giữa các cột sáng trước khi đạn rơi.");
+        // Ghép từng cặp thẻ thành hàng và dành riêng một hàng rộng cho thông tin Cá Vua.
         return List.of(
                 row(enemy("Cá thường",LoaiKeDich.BEE,"Tuần tra ngang, hạ thấp khi đổi hướng.",
                         "Đạn rơi xuống, tỏa thêm hai viên ở cấp cao. Canh lúc cá quay đầu."),
@@ -218,6 +253,7 @@ final class BachKhoaBienSau {
                 new Row(BOSS_HEIGHT,List.of(boss)),row(first,spiral),row(rain,grid));
     }
 
+    /** Trả về ba hàng kỹ năng với phím đã gán, lượt ban đầu và thời gian chờ. */
     private List<Row> skills(){
         var c=CauHinhDieuKhien.getInstance();
         return List.of(
@@ -235,6 +271,7 @@ final class BachKhoaBienSau {
                                 +seconds(KyNangCao.MAX_AGE*1000L/SIMULATION_HZ)+". Nhặt vật phẩm lượt cào."))));
     }
 
+    /** Trả về các hàng mô tả vật phẩm, cách nhặt và tác dụng kèm hình minh họa. */
     private List<Row> items(){
         return List.of(
                 row(item("Tim",VatPham.Loai.THEM_MANG,"Tức thời","+1 mạng."),
@@ -255,8 +292,10 @@ final class BachKhoaBienSau {
                                     +". Vòng nước hiện khi nhặt.")));
     }
 
+    /** Tạo thẻ cho loài type với tên name, hành vi behavior và gợi ý tip. */
     private static Card enemy(String name,LoaiKeDich type,String behavior,String tip){
         var projectile=type.projectile();
+        // So số viên ở cấp đầu và cuối để hiển thị một số cố định hoặc khoảng biến thiên.
         int first=TrinhDieuPhoiTroChoi.enemyAttackBulletCount(type,1);
         int last=TrinhDieuPhoiTroChoi.enemyAttackBulletCount(type,TOTAL_LEVELS);
         String shots=first==last?Integer.toString(first):first+"–"+last;
@@ -266,34 +305,46 @@ final class BachKhoaBienSau {
                 tip);
     }
 
+    /** Trả về thẻ đòn attack với tên name, tốc độ velocity, dạng bay pattern và mẹo tip. */
     private static Card attack(String name,BossCuoi.DonTanCong attack,String velocity,String pattern,String tip){
         return card(name,velocity+" • một đòn mỗi viên",
                 List.of(sprite(attack==LUOI?"Ảnh nước":"Đạn thực tế",attack.projectile.sprite())),pattern,tip);
     }
 
+    /** Trả về thẻ vật phẩm type kèm tên name, thông số facts và các dòng mô tả text. */
     private static Card item(String name,VatPham.Loai type,String facts,String... text){
         return card(name,facts,List.of(sprite("Vật phẩm",type.sprite())),text);
     }
 
+    /** Ghép giai đoạn phase, khoảng máu hp và kiểu đòn pattern với tốc độ và nhịp bắn tra từ Cá Vua. */
     private static String phase(int phase,String hp,String pattern){
         return "Pha "+phase+" • "+hp+" • "+speed(BossCuoi.phaseSpeed(phase))+" • "+seconds(BossCuoi.attackCooldown(phase))
                 +"/loạt • "+pattern+".";
     }
+    /** Trả về mô tả phím key, lượt dùng của ô index và thời gian hồi cooldown tính từ mili giây. */
     private static String skillFacts(int key,int index,long cooldown){
         return key(key)+" • "+startingSkillCharges(index)+" lượt lúc đầu • hồi "+seconds(cooldown);
     }
+    /** Đổi mã code thành tên phím mà Swing cung cấp. */
     private static String key(int code){return KeyEvent.getKeyText(code);}
+    /** Đổi millis từ mili giây sang chuỗi giây, làm tròn hai chữ số thập phân và bỏ số 0 thừa. */
     private static String seconds(long millis){
         return java.math.BigDecimal.valueOf(millis,3).setScale(2,java.math.RoundingMode.HALF_UP)
                 .stripTrailingZeros().toPlainString().replace('.',',')+" giây";
     }
+    /** Trả về tốc độ value làm tròn tới pixel/giây kèm đơn vị. */
     private static String speed(double value){return Math.round(value)+" px/giây";}
+    /** Ghép thẻ left và right thành một hàng có chiều cao chuẩn. */
     private static Row row(Card left,Card right){return new Row(CARD_HEIGHT,List.of(left,right));}
+    /** Tạo thẻ từ tên name, thông số facts, danh sách ảnh images và các đoạn text theo thứ tự. */
     private static Card card(String name,String facts,List<Visual> images,String... text){
         return new Card(name,facts,images,List.of(text));
     }
+    /** Ghép tên ảnh sprite và chú thích caption thành hình minh họa tĩnh. */
     private static Visual sprite(String caption,String sprite){return new Visual(caption,sprite,null);}
+    /** Ghép hiệu ứng effect và chú thích caption thành hình minh họa không cần tệp ảnh riêng. */
     private static Visual effect(String caption,HieuUng effect){return new Visual(caption,null,effect);}
+    /** Trả về mẫu hiệu ứng type sau mười bước để các hạt đã tách khỏi tâm. */
     private static HieuUng still(HieuUng.Loai type){
         HieuUng effect=new HieuUng(0,0,type);
         for(int i=0;i<10;i++)effect.update();

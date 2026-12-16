@@ -8,6 +8,7 @@ import java.util.List;
 
 /** Xử lý lựa chọn menu, điều hướng bàn phím và truy vấn bảng điểm cao. */
 public class TrinhDieuPhoiManHinhChinh {
+    // Giao diện phụ trách vẽ, kho điểm phụ trách đọc dữ liệu xếp hạng.
     private GiaoDienManHinhChinh view;
     private KhoDiemCao highScoreRepository;
     
@@ -38,8 +39,9 @@ public class TrinhDieuPhoiManHinhChinh {
         this.view = view;
     }
     
-    /** Chuyển phím điều hướng/xác nhận thành thao tác trên menu. */
+    /** Đổi mã phím keyCode thành thao tác điều hướng, xác nhận hoặc quay lại. */
     public void onKeyPressed(int keyCode) {
+        // Phím mũi tên đổi mục. Enter và phím cách cùng xác nhận, Escape đóng trang phụ đang mở.
         switch (keyCode) {
             case KeyEvent.VK_UP:
                 navigateUp();
@@ -64,6 +66,7 @@ public class TrinhDieuPhoiManHinhChinh {
     
     /** Chọn mục phía trên trong menu chính, theo vòng. */
     private void navigateUp() {
+        // Chỉ điều hướng trên menu. Cộng độ dài trước khi lấy dư để từ mục đầu quay về mục cuối.
         if (!showHighScores && !showSettings) {
             selectedOption = (selectedOption - 1 + menuOptions.length) % menuOptions.length;
             view.updateSelectedOption(selectedOption);
@@ -72,6 +75,7 @@ public class TrinhDieuPhoiManHinhChinh {
     
     /** Chọn mục phía dưới trong menu chính, theo vòng. */
     private void navigateDown() {
+        // Phép lấy dư đưa chỉ số về 0 sau mục cuối.
         if (!showHighScores && !showSettings) {
             selectedOption = (selectedOption + 1) % menuOptions.length;
             view.updateSelectedOption(selectedOption);
@@ -80,6 +84,7 @@ public class TrinhDieuPhoiManHinhChinh {
     
     /** Thực thi chức năng của mục menu đang được chọn. */
     private void selectCurrentOption() {
+        // Chỉ số khớp với thứ tự nhãn trong menuOptions. Mỗi nhánh bật cờ hoặc mở trang tương ứng.
         switch (selectedOption) {
             case 0: // BẮT ĐẦU
                 startGame = true;
@@ -104,7 +109,7 @@ public class TrinhDieuPhoiManHinhChinh {
         }
     }
 
-    /** Cập nhật lựa chọn menu do chuột mà không đổi cơ chế bàn phím hiện có. */
+    /** Cập nhật mục được chuột chọn theo chỉ số index để dùng chung thao tác xác nhận với bàn phím. */
     public void selectMenuOption(int index) {
         if (index < 0 || index >= menuOptions.length || showHighScores || showSettings) return;
         selectedOption = index;
@@ -117,38 +122,50 @@ public class TrinhDieuPhoiManHinhChinh {
     }
     
     // Các phương thức truy xuất trạng thái menu.
+    /** Cho biết đã có lệnh bắt đầu ván hay chưa. */
     public boolean isStartGame() { return startGame; }
+    /** Cho biết trang xếp hạng có đang được chọn không. */
     public boolean isShowHighScores() { return showHighScores; }
+    /** Cho biết trang cài đặt có đang được chọn không. */
     public boolean isShowSettings() { return showSettings; }
+    /** Cho biết người chơi đã chọn thoát hay chưa. */
     public boolean isExitGame() { return exitGame; }
+    /** Trả về mảng nhãn theo đúng thứ tự vẽ các nút. */
     public String[] getMenuOptions() { return menuOptions; }
+    /** Trả về chỉ số mục đang được chọn, bắt đầu từ 0. */
     public int getSelectedOption() { return selectedOption; }
     
+    /** Xóa yêu cầu vào ván khi cửa sổ đã chuyển sang màn chơi. */
     public void resetStartGame() {
         startGame = false;
     }
 
+    /** Hủy cờ thoát để lần kiểm tra kế tiếp không xử lý lại. */
     public void resetExitGame() {
         exitGame = false;
     }
     
+    /** Đặt lại trạng thái điều hướng của menu. */
     public void resetStates() {
         showHighScores = false;
         showSettings = false;
         selectedOption = 0;
     }
 
+    /** Xóa hai cờ trang phụ để phím điều hướng hoạt động trở lại. */
     public void resetSubScreenStates() {
         showHighScores = false;
         showSettings = false;
         startGame = false;
     }
 
+    /** Đánh dấu trang cài đặt đang được chọn. */
     public void enterSettingsScreen() {
         showHighScores = false;
         showSettings = true;
     }
 
+    /** Đánh dấu trang điểm cao đang được chọn. */
     public void enterHighScoresScreen() {
         showHighScores = true;
         showSettings = false;

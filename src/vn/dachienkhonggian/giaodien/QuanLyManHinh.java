@@ -1,9 +1,6 @@
 package vn.dachienkhonggian.giaodien;
 
-/**
- * Hợp đồng chuyển qua lại giữa menu và gameplay; bộ điều khiển cửa sổ hiện
- * thực hóa các yêu cầu này để màn hình không tự quản lý JFrame.
- */
+/** Giao diện Java khai báo hai yêu cầu chuyển màn hình. Bộ điều khiển hiện tự chuyển trang và không khai báo implements giao diện này. */
 public interface QuanLyManHinh {
     /** Yêu cầu hiển thị màn hình tiêu đề. */
     void switchToTitleScreen();

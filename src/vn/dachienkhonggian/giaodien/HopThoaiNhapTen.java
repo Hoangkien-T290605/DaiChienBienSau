@@ -3,8 +3,9 @@ package vn.dachienkhonggian.giaodien;
 import javax.swing.*;
 import java.awt.*;
 
-/** Hộp thoại nhập tên người chơi khi đạt thành tích đủ điều kiện lưu. */
+/** Kế thừa JDialog để nhận tên trước khi lưu điểm và chặn thao tác trên cửa sổ chủ trong lúc nhập. */
 public class HopThoaiNhapTen extends JDialog {
+    // Màu nền và viền dùng chung cho ô tên và các nút xác nhận.
     private static final Color OCEAN=new Color(4,21,38);
     private static final Color CYAN=new Color(157,232,243);
     // Chỉ có giá trị sau khi người chơi xác nhận tên hợp lệ.
@@ -15,6 +16,7 @@ public class HopThoaiNhapTen extends JDialog {
     
     /** Tạo hộp thoại dạng modal gắn với cửa sổ game. */
     public HopThoaiNhapTen(JFrame parent, int score, int level) {
+        // Gắn hộp thoại với parent ở chế độ chờ đóng. Điểm score và cấp level được chuyển cho phần bố trí.
         super(parent, "Chúc mừng! Điểm cao mới", true);
         
         setResizable(false);
@@ -23,6 +25,7 @@ public class HopThoaiNhapTen extends JDialog {
         setupLayout(score,level);
         setupEvents();
         
+        // Đóng hộp thoại chỉ giải phóng cửa sổ này. Tính kích thước theo nội dung trước khi căn giữa.
         setDefaultCloseOperation(DISPOSE_ON_CLOSE);
         pack();
         setLocationRelativeTo(parent);
@@ -30,6 +33,7 @@ public class HopThoaiNhapTen extends JDialog {
     
     /** Tạo ô nhập tên và thiết lập màu chữ/nền dễ đọc. */
     private void setupComponents() {
+        // Số 20 quy định độ rộng ô nhập theo cột. Giới hạn độ dài được kiểm tra riêng khi gửi.
         nameField = new JTextField(20);
         nameField.setFont(new Font("Arial", Font.PLAIN, 16));
         nameField.setBackground(new Color(12,44,65));
@@ -39,7 +43,7 @@ public class HopThoaiNhapTen extends JDialog {
                 BorderFactory.createLineBorder(CYAN),BorderFactory.createEmptyBorder(5,8,5,8)));
     }
     
-    /** Bố trí thông báo, thông tin nhập liệu và các nút xác nhận/hủy. */
+    /** Bố trí thông báo, điểm score, cấp level, ô nhập tên và các nút xác nhận hoặc hủy. */
     private void setupLayout(int score,int level) {
         setLayout(new BorderLayout());
         
@@ -82,6 +86,7 @@ public class HopThoaiNhapTen extends JDialog {
         
         styleButton(submitButton, new Color(18,91,111));
         styleButton(cancelButton, new Color(12,44,65));
+        // Nút lưu là lựa chọn mặc định. Hủy chỉ đóng hộp thoại và giữ submitted ở false.
         getRootPane().setDefaultButton(submitButton);
         
         submitButton.addActionListener(e -> submitName());
@@ -90,6 +95,7 @@ public class HopThoaiNhapTen extends JDialog {
         bottomPanel.add(submitButton);
         bottomPanel.add(cancelButton);
         
+        // Ghép ba vùng tiêu đề, nhập liệu và thao tác theo chiều dọc của BorderLayout.
         add(topPanel, BorderLayout.NORTH);
         add(centerPanel, BorderLayout.CENTER);
         add(bottomPanel, BorderLayout.SOUTH);
@@ -103,13 +109,17 @@ public class HopThoaiNhapTen extends JDialog {
         button.setForeground(Color.WHITE);
         button.setFont(new Font("Arial", Font.BOLD, 14));
         button.setRolloverEnabled(true);
+        // Dùng màu color của button làm gốc, tối đi khi nhấn và sáng lên khi trỏ chuột.
         button.getModel().addChangeListener(e->button.setBackground(
                 button.getModel().isPressed()?color.darker():button.getModel().isRollover()?color.brighter():color));
         button.setBorder(BorderFactory.createCompoundBorder(
                 BorderFactory.createLineBorder(CYAN),BorderFactory.createEmptyBorder(7,14,7,14)));
         button.addFocusListener(new java.awt.event.FocusAdapter() {
+            /** Khi e báo nút nhận tiêu điểm, làm nổi viền cho người dùng bàn phím. */
             @Override public void focusGained(java.awt.event.FocusEvent e){updateFocusBorder();}
+            /** Khi e báo nút mất tiêu điểm, đưa viền về trạng thái thường. */
             @Override public void focusLost(java.awt.event.FocusEvent e){updateFocusBorder();}
+            /** Chọn màu theo tiêu điểm và bù khoảng đệm để viền dày hơn không làm nút đổi cỡ. */
             private void updateFocusBorder(){
                 Color outline=button.hasFocus()?new Color(255,220,140):CYAN;
                 button.setBorder(BorderFactory.createCompoundBorder(
@@ -125,6 +135,7 @@ public class HopThoaiNhapTen extends JDialog {
         
         // Tự động đặt con trỏ vào ô nhập khi hộp thoại mở.
         addWindowListener(new java.awt.event.WindowAdapter() {
+            /** Đặt con trỏ nhập tên khi sự kiện e báo hộp thoại đã mở. */
             @Override
             public void windowOpened(java.awt.event.WindowEvent e) {
                 nameField.requestFocusInWindow();
@@ -134,12 +145,14 @@ public class HopThoaiNhapTen extends JDialog {
     
     /** Kiểm tra tên (không rỗng, tối đa 20 ký tự) trước khi xác nhận lưu. */
     private void submitName() {
+        // Bỏ khoảng trắng ở hai đầu trước khi xét độ dài. Chỉ tên hợp lệ mới được trả về cho màn chơi.
         String name = nameField.getText().trim();
         if (!name.isEmpty() && name.length() <= 20) {
             playerName = name;
             submitted = true;
             dispose();
         } else {
+            // Phân biệt tên trống với tên quá dài rồi chuyển tiêu điểm về ô nhập để sửa.
             String message = name.isEmpty() ? 
                 "Vui lòng nhập tên hợp lệ" : 
                 "Tên không được vượt quá 20 ký tự";

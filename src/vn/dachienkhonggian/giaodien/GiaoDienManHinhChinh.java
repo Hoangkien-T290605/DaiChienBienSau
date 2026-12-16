@@ -13,13 +13,14 @@ import java.awt.geom.Path2D;
 import java.awt.geom.RoundRectangle2D;
 
 /**
- * Vẽ menu, bảng xếp hạng và hướng dẫn; xử lý chuột và bàn phím cho các mục menu.
+ * Kế thừa JPanel để vẽ menu, bảng điểm và hướng dẫn. Triển khai KeyListener để xử lý phím cùng với chuột.
  * Các nút được dựng trực tiếp bằng Java2D để giữ phong cách kính phát sáng mà
  * không phụ thuộc vào ảnh nút tĩnh.
  */
 public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     // Presenter giữ trạng thái lựa chọn và chuyển các lệnh menu thành hành động.
     private TrinhDieuPhoiManHinhChinh presenter;
+    // Các cờ xác định trang cần vẽ. Bảng điểm giữ dữ liệu truy vấn gần nhất, nền được nạp dùng chung.
     private boolean showingMainMenu=true, showingHighScores=false, showingSettings=false, showingControls=false;
     private List<DiemCao> highScores;
     private final BufferedImage menuBackground=TaiNguyenAnh.get("Backgroud_Modau.png");
@@ -27,27 +28,32 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     private int hoveredOption=-1;
     private int pressedOption=-1;
     private int armedOption=-1;
+    // Cửa sổ cung cấp hai hành động để menu có thể yêu cầu thoát hoặc thay chế độ hiển thị.
     private Runnable exitGameAction;
     private Runnable toggleFullscreenAction;
     private boolean fullscreenEnabled;
+    // Mã −1 là không chờ phím, 0–3 là hướng đi, 4–6 là kỹ năng và 10 là bắn.
     private int waitingControl=-1;
     private boolean showingReference, showingAchievements;
     private final BachKhoaBienSau encyclopedia=new BachKhoaBienSau();
+    // Lưu riêng thẻ đang trỏ, thẻ được nhấn và trạng thái kéo thanh cuộn của bách khoa.
     private int referenceHover=-1, referencePress=-1;
     private boolean referenceDragging;
     private vn.dachienkhonggian.luutru.kho.KhoThanhTuu.TienTrinh achievements;
 
     // Hệ tọa độ thiết kế chuẩn; nội dung được co giãn đồng đều theo panel thực tế.
     private static final int W=1280,H=720;
+    // Vị trí nút đầu, kích thước và bước dọc dùng chung cho vẽ và kiểm tra chuột.
     private static final int BUTTON_X=420, BUTTON_Y=300;
     private static final int BUTTON_WIDTH=440, BUTTON_HEIGHT=54, BUTTON_STEP=66;
     private static final Color MENU_CYAN=new Color(118,232,221);
     private static final Color MENU_BORDER=new Color(82,160,177);
+    // Nút quay lại có mã ngay sau thẻ cuối nên không trùng chỉ số thẻ.
     private static final Rectangle REFERENCE_BACK=new Rectangle(495,616,290,48);
     private static final int REFERENCE_BACK_ACTION=BachKhoaBienSau.TABS.size();
     private static final CauHinhDieuKhien.ChatLuong[] QUALITIES=CauHinhDieuKhien.ChatLuong.values();
 
-    /** Nạp presenter, đăng ký tương tác và khởi động hoạt ảnh nhẹ của menu. */
+    /** Đăng ký tương tác rồi kết nối giao diện với bộ điều phối menu. */
     public GiaoDienManHinhChinh(){
         setupView();
         presenter=new TrinhDieuPhoiManHinhChinh();
@@ -61,10 +67,12 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         setFocusable(true);
         addKeyListener(this);
         addMouseListener(new MouseAdapter(){
+            /** Đổi vị trí trong sự kiện e sang tọa độ menu và xử lý theo trang đang mở. */
             @Override public void mousePressed(MouseEvent e){
                 requestFocusInWindow();
                 int[] point=toWorld(e.getX(),e.getY());
                 if(point==null)return;
+                // Khi chờ gán nút bắn, dùng cú nhấn làm dữ liệu cấu hình. Chỉ lưu khi không có xung đột.
                 if(showingControls&&waitingControl==10){
                     String conflict=CauHinhDieuKhien.getInstance().assignMouseShoot(e.getButton());
                     if(conflict==null){
@@ -78,6 +86,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                     e.consume();
                     return;
                 }
+                // Hai trang cài đặt xử lý ngay lúc nhấn rồi dừng để thao tác không lọt xuống menu.
                 if(showingSettings){
                     handleSettingsClick(point[0],point[1]);
                     return;
@@ -86,6 +95,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                     handleControlClick(point[0],point[1]);
                     return;
                 }
+                // Ở trang tra cứu, tách thao tác kéo thanh cuộn khỏi nhấn chọn thẻ bằng chuột trái.
                 if(showingReference){
                     if(e.getButton()!=MouseEvent.BUTTON1)return;
                     referencePress=referenceAction(point);
@@ -97,6 +107,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                     return;
                 }
                 if(!showingMainMenu)return;
+                // Tìm nút chứa điểm nhấn, nhớ nút đó để kiểm tra lại khi nhả chuột.
                 for(int i=0;i<presenter.getMenuOptions().length;i++){
                     if(menuOptionBounds(i).contains(point[0],point[1])){
                         armedOption=i;
@@ -107,11 +118,13 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                     }
                 }
             }
+            /** Xác nhận lựa chọn nếu vị trí nhả trong e vẫn ở đúng nút đã nhấn. */
             @Override public void mouseReleased(MouseEvent e){
                 if(showingReference && e.getButton()==MouseEvent.BUTTON1){
                     int down=referencePress;
                     referencePress=-1;
                     referenceDragging=false;
+                    // Kết thúc kéo và so mã lúc nhấn với mã lúc nhả trước khi quay lại hoặc chuyển thẻ.
                     int up=referenceAction(toWorld(e.getX(),e.getY()));
                     if(down>=0 && down==up){
                         playUiClick();
@@ -126,11 +139,13 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                 pressedOption=-1;
                 repaint();
                 int[] point=toWorld(e.getX(),e.getY());
+                // Mô phỏng phím Enter để chuột và bàn phím dùng chung nhánh xác nhận.
                 if(option>=0&&point!=null&&menuOptionBounds(option).contains(point[0],point[1])){
                     playUiClick();
                     dispatchKey(KeyEvent.VK_ENTER);
                 }
             }
+            /** Khi e báo chuột rời trang tra cứu, bỏ tô sáng và trả con trỏ mặc định. */
             @Override public void mouseExited(MouseEvent e){
                 if(showingReference){
                     referenceHover=-1;
@@ -140,6 +155,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
             }
         });
         addMouseMotionListener(new MouseAdapter(){
+            /** Dùng tọa độ e để nhận diện nút dưới chuột, chỉ vẽ lại khi mục được trỏ thay đổi. */
             @Override public void mouseMoved(MouseEvent e){
                 int[] point=toWorld(e.getX(),e.getY());
                 if(showingReference){
@@ -152,6 +168,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                     return;
                 }
                 int next=-1;
+                // Duyệt từng hình chữ nhật của menu và dừng ở nút đầu tiên khớp.
                 if(point!=null&&showingMainMenu){
                     for(int i=0;i<presenter.getMenuOptions().length;i++)if(menuOptionBounds(i).contains(point[0],point[1])){next=i;break;}
                 }
@@ -161,6 +178,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                     repaint();
                 }
             }
+            /** Khi đang kéo thanh cuộn, dùng tung độ của sự kiện e để đặt vị trí đọc. */
             @Override public void mouseDragged(MouseEvent e){
                 if(!showingReference || !referenceDragging)return;
                 int[] point=toWorld(e.getX(),e.getY());
@@ -170,6 +188,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                 }
             }
         });
+        // Chỉ cuộn khi chuột nằm trong vùng đọc bách khoa. Mỗi nấc tương ứng 66 pixel thiết kế.
         addMouseWheelListener(e->{
             if(!showingReference || showingAchievements)return;
             int[] point=toWorld(e.getX(),e.getY());
@@ -187,10 +206,12 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g2.setRenderingHint(RenderingHints.KEY_ANTIALIASING,RenderingHints.VALUE_ANTIALIAS_ON);
         g2.setRenderingHint(RenderingHints.KEY_INTERPOLATION,RenderingHints.VALUE_INTERPOLATION_BICUBIC);
         drawBackgroundCover(g2,getWidth(),getHeight());
+        // Dùng tỷ lệ nhỏ hơn để nội dung vừa cả hai chiều rồi dịch gốc đến góc khung đã căn giữa.
         double scale=Math.min(getWidth()/(double)W,getHeight()/(double)H);
         int ox=(int)((getWidth()-W*scale)/2), oy=(int)((getHeight()-H*scale)/2);
         g2.translate(ox,oy);g2.scale(scale,scale);
         drawOcean(g2);
+        // Chọn đúng một trang để vẽ lên nền dựa trên các cờ điều hướng.
         if(showingMainMenu)drawMainMenu(g2);
         else if(showingHighScores)drawHighScoresScreen(g2);
         else if(showingSettings)drawSettingsScreen(g2);
@@ -204,9 +225,10 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.setColor(new Color(0,12,40,38));g.fillRect(0,0,W,H);
     }
 
-    /** Phủ kín vùng vẽ bằng ảnh nền, giữ tỷ lệ gốc và cắt phần thừa ở giữa. */
+    /** Phủ kín vùng width × height trên g, giữ tỷ lệ ảnh và cắt phần thừa đối xứng quanh tâm. */
     private void drawBackgroundCover(Graphics2D g,int width,int height){
         if(width<=0||height<=0)return;
+        // Nền cần phủ kín nên lấy tỷ lệ lớn hơn và căn giữa ảnh, phần thừa bị cắt ở hai bên hoặc trên dưới.
         double scale=Math.max(width/(double)menuBackground.getWidth(),height/(double)menuBackground.getHeight());
         int drawWidth=(int)Math.ceil(menuBackground.getWidth()*scale);
         int drawHeight=(int)Math.ceil(menuBackground.getHeight()*scale);
@@ -217,20 +239,23 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     /** Vẽ các lựa chọn menu bằng cùng kiểu nút góc cắt. */
     private void drawMainMenu(Graphics2D g){
         String[] options=presenter.getMenuOptions();
+        // Vẽ từng nhãn theo chỉ số, truyền riêng trạng thái chọn bằng phím, rê chuột và nhấn.
         int selected=presenter.getSelectedOption();
         for(int i=0;i<options.length;i++){
             drawMenuButton(g,i,menuOptionBounds(i),options[i],i==selected,i==hoveredOption,i==pressedOption);
         }
     }
 
-    /** Vẽ nút theo cùng một bảng màu; nút bắt đầu sáng hơn các mục phụ. */
+    /** Vẽ nhãn label của nút index trong bounds trên g. Ba cờ selected, hovered và pressed điều khiển phản hồi của nút. */
     private void drawMenuButton(Graphics2D g,int index,Rectangle bounds,String label,
             boolean selected,boolean hovered,boolean pressed){
         Graphics2D button=(Graphics2D)g.create();
+        // Dịch xuống hai pixel khi nhấn. Nút đầu tiên dùng màu riêng, nút được chọn hoặc trỏ có viền sáng.
         if(pressed)button.translate(0,2);
         boolean active=selected||hovered;
         boolean primary=index==0;
         Shape silhouette=buttonShape(bounds);
+        // Vẽ bóng lệch xuống dưới, sau đó phủ nền chuyển màu và viền theo cùng đường bao.
         button.setColor(new Color(1,12,27,180));
         button.fill(buttonShape(new Rectangle(bounds.x,bounds.y+4,bounds.width,bounds.height)));
         Color top=primary?(active?new Color(31,124,132):new Color(22,96,108))
@@ -248,12 +273,14 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         }
         button.setColor(new Color(239,252,253));
         button.setFont(new Font("Dialog",Font.BOLD,primary?21:18));
+        // Dùng số đo phông chữ để căn giữa nhãn cả theo chiều rộng và đường cơ sở.
         FontMetrics metrics=button.getFontMetrics();
         int baseline=bounds.y+(bounds.height-metrics.getHeight())/2+metrics.getAscent();
         button.drawString(label,bounds.x+(bounds.width-metrics.stringWidth(label))/2,baseline);
         button.dispose();
     }
 
+    /** Trả về đường bao nút trong bounds bằng cách nối tám điểm, vát mỗi góc 18 pixel. */
     private Shape buttonShape(Rectangle bounds){
         int c=18;
         Path2D shape=new Path2D.Double();
@@ -278,11 +305,13 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
     private int[] toWorld(int mx,int my){
         double scale=Math.min(getWidth()/(double)W,getHeight()/(double)H);
         if(scale<=0)return null;
+        // Trừ lề rồi chia tỷ lệ để đảo phép biến đổi khi vẽ. Trả null nếu mx, my ở ngoài khung.
         int ox=(int)((getWidth()-W*scale)/2),oy=(int)((getHeight()-H*scale)/2);
         if(mx<ox||my<oy||mx>=ox+W*scale||my>=oy+H*scale)return null;
         return new int[]{(int)((mx-ox)/scale),(int)((my-oy)/scale)};
     }
 
+    /** Vẽ chuỗi s trên g với tâm ngang cx và đường cơ sở ở y. */
     private void center(Graphics2D g,String s,int cx,int y){
         FontMetrics fm=g.getFontMetrics();
         g.drawString(s,cx-fm.stringWidth(s)/2,y);
@@ -295,6 +324,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.setColor(new Color(130,225,255));g.setFont(new Font("Dialog",Font.BOLD,15));
         g.drawString("HẠNG",255,155);g.drawString("NGƯỜI CHƠI",350,155);g.drawString("ĐIỂM",650,155);
         g.drawString("CẤP",800,155);g.drawString("NGÀY",900,155);
+        // Mỗi dòng cách nhau 34 pixel, tô nền xen kẽ, làm nổi hạng nhất và đánh số từ 1.
         if(highScores!=null&&!highScores.isEmpty()){
             for(int i=0;i<highScores.size()&&i<10;i++){
                 DiemCao s=highScores.get(i);int y=190+i*34;
@@ -308,6 +338,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                 g.drawString(s.getFormattedDate(),900,y);
             }
         }else{
+            // Hiện lời nhắc khi chưa có danh sách hoặc danh sách trống.
             g.setColor(Color.LIGHT_GRAY);g.setFont(new Font("Dialog",Font.PLAIN,19));
             center(g,"Chưa có điểm nào được ghi nhận",W/2,350);
         }
@@ -317,7 +348,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         center(g,"ESC để quay lại menu chính",W/2,620);
     }
 
-    /** Render the settings screen with only implemented display/control actions. */
+    /** Vẽ các lựa chọn hiển thị, điều khiển, âm thanh và hướng dẫn trên g. */
     private void drawSettingsScreen(Graphics2D g){
         drawSubScreenTitle(g,"CÀI ĐẶT",40,82);
         panel(g,70,105,1140,500);
@@ -339,6 +370,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.drawString("ÂM THANH",110,390);
         g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,15));
         g.drawString("BẬT/TẮT",110,426);
+        // Âm thanh có một công tắc chung và hai cặp nút riêng cho nhạc và hiệu ứng.
         drawToggle(g,290,402,audio.isAudioEnabled(),true);
         g.drawString("NHẠC NỀN  "+audio.getMusicVolume()+"%",110,474);
         drawActionButton(g,290,452,48,36,"-");
@@ -360,6 +392,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.setColor(MENU_CYAN);
         g.setFont(new Font("Dialog",Font.BOLD,19));
         g.drawString("CHẤT LƯỢNG ĐỒ HỌA",650,405);
+        // Đánh dấu mức đang dùng và lấy cùng vùng nút với phần xử lý nhấp chuột.
         for(int i=0;i<QUALITIES.length;i++){
             Rectangle bounds=qualityBounds(i);
             String label=(QUALITIES[i]==audio.getChatLuong()?"✓ ":"")+QUALITIES[i].label;
@@ -369,7 +402,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         drawActionButton(g,495,520,290,48,"QUAY LẠI");
     }
 
-    /** Render the dedicated two-column control remapping screen. */
+    /** Vẽ hai cột thao tác và các nút đổi phím theo cấu hình hiện tại trên g. */
     private void drawControlsScreen(Graphics2D g){
         drawSubScreenTitle(g,"ĐIỀU CHỈNH ĐIỀU KHIỂN",38,70);
         panel(g,70,92,1140,525);
@@ -378,6 +411,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         drawControlSection(g,90,110,520,175,"TẤN CÔNG",new Color(255,190,115));
         g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,17));
         g.drawString("GÁN PHÍM BẮN",115,195);
+        // Ô bắn dùng mã 10 vì có thể gán cả phím và nút chuột.
         drawBindingButton(g,350,164,220,42,10,c.getShootBindingText());
         g.drawString("TỰ ĐỘNG BẮN",115,250);
         drawToggle(g,350,226,c.isAutoShoot(),true);
@@ -406,6 +440,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         }
     }
 
+    /** Vẽ nhóm điều khiển trên g tại x, y, rộng w, cao h, với tiêu đề title và màu color. */
     private void drawControlSection(Graphics2D g,int x,int y,int w,int h,String title,Color color){
         g.setColor(new Color(2,18,48,175));g.fillRoundRect(x,y,w,h,18,18);
         g.setColor(new Color(color.getRed(),color.getGreen(),color.getBlue(),130));
@@ -415,12 +450,14 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         }
     }
 
+    /** Vẽ nhãn label tại labelX và nút id tại buttonX, rộng buttonWidth trên hàng y của g. keyCode cho tên phím. */
     private void drawControlRow(Graphics2D g,int labelX,int buttonX,int buttonWidth,int y,String label,int id,int keyCode){
         g.setColor(Color.WHITE);g.setFont(new Font("Dialog",Font.PLAIN,17));
         g.drawString(label,labelX,y);
         drawBindingButton(g,buttonX,y-30,buttonWidth,40,id,KeyEvent.getKeyText(keyCode));
     }
 
+    /** Vẽ ô gán id trong khung x, y, w, h trên g. Khi chờ phím, thay label bằng lời nhắc. */
     private void drawBindingButton(Graphics2D g,int x,int y,int w,int h,int id,String label){
         boolean waiting=waitingControl==id;
         if(waiting){
@@ -435,10 +472,12 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         center(g,waiting?"NHẤN PHÍM...":label,x+w/2,y+h/2+5);
     }
 
+    /** Vẽ nút có nhãn label tại x, y trên g với kích thước w × h và trạng thái bình thường. */
     private void drawActionButton(Graphics2D g,int x,int y,int w,int h,String label){
         drawActionButton(g,x,y,w,h,label,false,false,false);
     }
 
+    /** Vẽ nút label trong khung x, y, w, h trên g. active, hovered và pressed lần lượt chỉ trạng thái chọn, trỏ và nhấn. */
     private void drawActionButton(Graphics2D g,int x,int y,int w,int h,String label,
                                   boolean active,boolean hovered,boolean pressed){
         if(pressed)y+=2;
@@ -452,6 +491,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         center(g,label,x+w/2,y+h/2+5);
     }
 
+    /** Vẽ công tắc tại x, y trên g theo cờ on. Tham số rightColumn chưa được dùng. */
     private void drawToggle(Graphics2D g,int x,int y,boolean on,boolean rightColumn){
         g.setColor(on?new Color(70,220,190):new Color(95,105,125));
         g.fillRoundRect(x,y,90,36,18,18);
@@ -461,10 +501,12 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.drawString(on?"BẬT":"TẮT",x+104,y+24);
     }
 
+    /** Trả về trạng thái toàn màn hình do cửa sổ chính cung cấp. */
     private boolean fullscreenState(){
         return fullscreenEnabled;
     }
 
+    /** Dùng conflict để phân biệt lỗi phím không được hỗ trợ và lỗi trùng với thao tác khác. */
     private void showBindingError(String conflict){
         String message=conflict.startsWith("Phím này")||conflict.startsWith("Chỉ hỗ trợ")
                 ? "Không thể gán: "+conflict+"."
@@ -472,6 +514,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         PopupTroChoi.thongBao(this,"Không thể gán phím",message);
     }
 
+    /** Vẽ khung nền tại x, y với chiều rộng w và chiều cao h trên g. */
     private void panel(Graphics2D g,int x,int y,int w,int h){
         Polygon frame=new Polygon(
                 new int[]{x+22,x+w-22,x+w,x+w,x+w-22,x+22,x,x},
@@ -480,6 +523,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.setColor(MENU_BORDER);g.setStroke(new BasicStroke(2));g.draw(frame);
     }
 
+    /** Vẽ tiêu đề title trên g theo cỡ chữ size và đường cơ sở baseline. */
     private void drawSubScreenTitle(Graphics2D g,String title,int size,int baseline){
         g.setFont(new Font("Dialog",Font.BOLD,size));
         int width=g.getFontMetrics().stringWidth(title)+58;
@@ -488,6 +532,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         center(g,title,W/2,baseline);
     }
 
+    /** Đối chiếu điểm nhấn x, y với các nút trong trang cài đặt. */
     private void handleSettingsClick(int x,int y){
         if(new Rectangle(290,164,194,36).contains(x,y)){
             playUiClick();
@@ -496,6 +541,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
             return;
         }
         CauHinhDieuKhien audio=CauHinhDieuKhien.getInstance();
+        // Mỗi mức đồ họa có một vùng riêng. Lưu mức trúng trước khi yêu cầu vẽ lại.
         for(int i=0;i<QUALITIES.length;i++){
             if(qualityBounds(i).contains(x,y)){
                 audio.setChatLuong(QUALITIES[i]);
@@ -505,6 +551,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                 return;
             }
         }
+        // Đảo cờ âm thanh, áp dụng ngay trên các kênh và phát lại nhạc menu khi bật.
         if(new Rectangle(290,402,194,36).contains(x,y)){
             playUiClick();
             audio.setAudioEnabled(!audio.isAudioEnabled());
@@ -514,6 +561,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                     vn.dachienkhonggian.dieukhien.QuanLyAmThanh.AmThanh.MUSIC_MENU);
             repaint();return;
         }
+        // Mỗi lần nhấn thay đổi 10 điểm phần trăm, lưu cấu hình và cập nhật đúng nhóm âm.
         if(new Rectangle(290,452,48,36).contains(x,y)){playUiClick();audio.setMusicVolume(audio.getMusicVolume()-10);audio.save();vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().applyConfig();repaint();return;}
         if(new Rectangle(348,452,48,36).contains(x,y)){playUiClick();audio.setMusicVolume(audio.getMusicVolume()+10);audio.save();vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().applyConfig();repaint();return;}
         if(new Rectangle(290,506,48,36).contains(x,y)){playUiClick();audio.setEffectsVolume(audio.getEffectsVolume()-10);audio.save();vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance().applyConfig();repaint();return;}
@@ -522,10 +570,12 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         if(new Rectangle(495,520,290,48).contains(x,y)){playUiClick();showMainMenu();return;}
     }
 
+    /** Xác định ô cần gán hoặc công tắc cần đổi theo tọa độ thiết kế x, y. */
     private void handleControlClick(int x,int y){
         CauHinhDieuKhien c=CauHinhDieuKhien.getInstance();
         if(new Rectangle(350,164,220,42).contains(x,y)){playUiClick();waitingControl=10;repaint();return;}
         if(new Rectangle(350,226,194,36).contains(x,y)){playUiClick();c.setAutoShoot(!c.isAutoShoot());c.save();repaint();return;}
+        // Ghi nhớ mã kỹ năng hoặc hướng đi để sự kiện bàn phím kế tiếp biết thao tác cần đổi.
         if(new Rectangle(950,160,190,40).contains(x,y)){playUiClick();waitingControl=4;repaint();return;}
         if(new Rectangle(950,206,190,40).contains(x,y)){playUiClick();waitingControl=5;repaint();return;}
         if(new Rectangle(950,252,190,40).contains(x,y)){playUiClick();waitingControl=6;repaint();return;}
@@ -533,14 +583,15 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         if(new Rectangle(440,360,150,40).contains(x,y)){playUiClick();waitingControl=1;repaint();return;}
         if(new Rectangle(190,420,150,40).contains(x,y)){playUiClick();waitingControl=2;repaint();return;}
         if(new Rectangle(440,420,150,40).contains(x,y)){playUiClick();waitingControl=3;repaint();return;}
+        // Di chuyển bằng chuột có hiệu lực sau khi lưu. Khôi phục mặc định cũng hủy chờ gán phím.
         if(new Rectangle(950,393,194,36).contains(x,y)){playUiClick();c.setMouseMovement(!c.isMouseMovement());c.save();repaint();return;}
         if(new Rectangle(375,545,250,48).contains(x,y)){playUiClick();c.restoreDefaults();waitingControl=-1;repaint();return;}
         if(new Rectangle(655,545,250,48).contains(x,y)){playUiClick();showSettingsScreen();repaint();return;}
     }
 
-    /** Yêu cầu Swing vẽ lại để phản ánh mục được chọn mới. */
+    /** Yêu cầu vẽ lại khi lựa chọn đổi. Lúc vẽ, menu đọc trực tiếp từ bộ điều phối nên không dùng selectedOption. */
     public void updateSelectedOption(int selectedOption){repaint();}
-    /** Chuyển về menu chính và phát lớp phủ chuyển cảnh ngắn. */
+    /** Đóng trang phụ, xóa trạng thái tương tác và vẽ lại menu chính. */
     public void showMainMenu(){
         waitingControl=-1;
         presenter.resetSubScreenStates();
@@ -553,10 +604,13 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         repaint();
     }
 
+    /** Trả về vùng chọn mức chất lượng ở vị trí index. */
     private Rectangle qualityBounds(int index){return new Rectangle(650+174*index,420,152,40);}
 
+    /** Trả về vùng của thẻ bách khoa có chỉ số index. */
     private Rectangle referenceTabBounds(int index){return new Rectangle(112+265*index,108,246,36);}
 
+    /** Tra cặp tọa độ point, trả về mã quay lại, chỉ số thẻ hoặc −1 nếu không trúng nút. */
     private int referenceAction(int[] point){
         if(point==null)return -1;
         if(REFERENCE_BACK.contains(point[0],point[1]))return REFERENCE_BACK_ACTION;
@@ -567,6 +621,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         return -1;
     }
 
+    /** Mở thành tựu khi achievementsPage bật, nếu không đưa bách khoa về thẻ đầu. */
     public void showReference(boolean achievementsPage){
         showingMainMenu=false;
         showingReference=true;
@@ -576,6 +631,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         referenceDragging=false;
         if(!achievementsPage)encyclopedia.select(0);
         setCursor(Cursor.getDefaultCursor());
+        // Đọc lại tiến trình SQLite khi mở trang. Nếu lỗi, dùng null để giao diện báo chưa đọc được.
         if(achievementsPage){
             try { achievements=vn.dachienkhonggian.luutru.kho.KhoThanhTuu.doc(); }
             catch(java.sql.SQLException e){achievements=null;System.err.println("Không thể đọc thành tựu: "+e.getMessage());}
@@ -583,6 +639,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         repaint();
     }
 
+    /** Vẽ trên g trang thành tựu hoặc dãy thẻ và nội dung bách khoa, kèm nút trở về. */
     private void drawReference(Graphics2D g){
         drawSubScreenTitle(g,showingAchievements?"THÀNH TỰU":"BÁCH KHOA BIỂN SÂU",38,82);
         panel(g,70,100,1140,495);
@@ -602,6 +659,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                 "QUAY LẠI",false,referenceHover==REFERENCE_BACK_ACTION,referencePress==REFERENCE_BACK_ACTION);
     }
 
+    /** Vẽ sáu mục tiêu và điểm tốt nhất trên g từ dữ liệu tích lũy của máy. */
     private void drawAchievements(Graphics2D g){
         g.setFont(new Font("Dialog",Font.BOLD,18));
         if(achievements==null){
@@ -609,6 +667,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
             g.drawString("Chưa đọc được tiến trình thành tựu.",138,162);
             return;
         }
+        // Hai mục đầu đếm quái và đồ, các mục sau xét số lần thắng, cấp sạch và thắng còn một mạng.
         achievement(g,0,"Thợ săn biển sâu",achievements.quai(),100);
         achievement(g,1,"Thu thập vật phẩm",achievements.vatPham(),30);
         achievement(g,2,"Đánh bại Cá Vua và hoàn thành 10 cấp",achievements.thang(),1);
@@ -619,6 +678,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.drawString("Kỷ lục trên máy  "+achievements.kyLuc(),138,554);
     }
 
+    /** Vẽ mục title ở hàng index trên g, so tiến độ progress với đích target để đánh dấu hoàn thành. */
     private void achievement(Graphics2D g,int index,String title,long progress,int target){
         int y=160+62*index;
         g.setColor(progress>=target?MENU_CYAN:Color.WHITE);
@@ -627,9 +687,10 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         g.setColor(new Color(33,74,94));
         g.fillRect(138,y+11,993,4);
         g.setColor(MENU_BORDER);
+        // Chặn tỷ lệ ở 1 để số liệu vượt mục tiêu không làm thanh dài quá khung.
         g.fillRect(138,y+11,(int)(993*Math.min(progress/(double)target,1)),4);
     }
-    /** Lưu danh sách cần vẽ rồi chuyển sang bảng xếp hạng. */
+    /** Giữ danh sách scores để vẽ theo thứ tự nhận được rồi mở bảng xếp hạng. */
     public void showHighScoresScreen(List<DiemCao> scores){
         waitingControl=-1;
         presenter.enterHighScoresScreen();
@@ -640,7 +701,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         showingControls=false;
         repaint();
     }
-    /** Open the settings submenu. */
+    /** Chuyển sang trang cài đặt và đồng bộ trạng thái với bộ điều phối. */
     public void showSettingsScreen(){
         waitingControl=-1;
         presenter.enterSettingsScreen();
@@ -650,7 +711,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         showingControls=false;
         repaint();
     }
-    /** Open the dedicated control remapping screen. */
+    /** Mở trang đổi phím, ban đầu chưa chọn thao tác cần gán. */
     public void showControlScreen(){
         presenter.enterSettingsScreen();
         showingSettings=false;
@@ -658,9 +719,10 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         waitingControl=-1;
         repaint();
     }
-    /** Chuyển phím cho presenter và thực thi lệnh thoát nếu được chọn. */
+    /** Chuyển mã keyCode cho bộ điều phối và thực hiện hành động thoát nếu được chọn. */
     private void dispatchKey(int keyCode){
         presenter.onKeyPressed(keyCode);
+        // Xóa cờ trước khi gọi hộp xác nhận để thao tác hủy không kích hoạt thoát lần nữa.
         if(presenter.isExitGame()){
             presenter.resetExitGame();
             if(exitGameAction!=null)exitGameAction.run();
@@ -669,7 +731,9 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
 
     /** Gắn hành động đóng ứng dụng do bộ điều khiển cửa sổ cung cấp. */
     public void setExitGameAction(Runnable action){exitGameAction=action;}
+    /** Nhận hàm action để yêu cầu cửa sổ chuyển chế độ toàn màn hình. */
     public void setToggleFullscreenAction(Runnable action){toggleFullscreenAction=action;}
+    /** Cập nhật cờ enabled và yêu cầu vẽ lại công tắc toàn màn hình. */
     public void setFullscreenEnabled(boolean enabled){fullscreenEnabled=enabled;repaint();}
     /** Cập nhật trạng thái nhấn rồi chuyển phím cho presenter để xử lý chức năng. */
     @Override public void keyPressed(KeyEvent e){
@@ -678,6 +742,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
             if(key==KeyEvent.VK_ESCAPE || key==KeyEvent.VK_BACK_SPACE){
                 showMainMenu();
             }else if(!showingAchievements){
+                // Trái phải đổi thẻ, lên xuống cuộn ngắn, Page cuộn dài, Home và End tới hai đầu.
                 switch(key){
                     case KeyEvent.VK_LEFT -> encyclopedia.select(encyclopedia.tab()-1);
                     case KeyEvent.VK_RIGHT -> encyclopedia.select(encyclopedia.tab()+1);
@@ -695,6 +760,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         }
         if(showingControls){
             CauHinhDieuKhien c=CauHinhDieuKhien.getInstance();
+            // Escape hủy chờ gán. Với phím khác, kiểm tra xung đột trước khi lưu cấu hình.
             if(waitingControl>=0){
                 if(e.getKeyCode()==KeyEvent.VK_ESCAPE){
                     waitingControl=-1;
@@ -713,6 +779,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
                 return;
             }
         }
+        // Enter và phím cách cùng tạo phản hồi nhấn nút trước khi chuyển mã phím cho bộ điều phối.
         if(e.getKeyCode()==KeyEvent.VK_ENTER||e.getKeyCode()==KeyEvent.VK_SPACE){
             pressedOption=presenter.getSelectedOption();
             playUiClick();
@@ -721,6 +788,7 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
         dispatchKey(e.getKeyCode());
     }
 
+    /** Đổi mã ô id sang thao tác cấu hình tương ứng, báo lỗi nếu giao diện gửi mã không tồn tại. */
     private CauHinhDieuKhien.Binding bindingForControl(int id){
         switch(id){
             case 0:return CauHinhDieuKhien.Binding.UP;
@@ -741,12 +809,14 @@ public class GiaoDienManHinhChinh extends JPanel implements KeyListener {
             repaint();
         }
     }
+    /** Bỏ qua ký tự trong e vì menu dùng mã phím nhấn và nhả. */
     @Override public void keyTyped(KeyEvent e){}
     /** Cho bộ điều khiển biết khi nào người chơi đã yêu cầu bắt đầu ván. */
     public boolean isStartGame(){return presenter.isStartGame();}
     /** Xóa cờ bắt đầu sau khi bộ điều khiển đã chuyển sang màn gameplay. */
     public void resetStartGame(){presenter.resetStartGame();}
 
+    /** Yêu cầu bộ quản lý âm thanh phát tiếng xác nhận thao tác menu. */
     private void playUiClick(){
         vn.dachienkhonggian.dieukhien.QuanLyAmThanh.getInstance()
                 .playEffect(vn.dachienkhonggian.dieukhien.QuanLyAmThanh.AmThanh.UI_CLICK);
