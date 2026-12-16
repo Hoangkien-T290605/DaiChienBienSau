@@ -96,8 +96,9 @@ public final class QuanLyAmThanh {
                 }
                 byte[] bytes = raw.readAllBytes();
                 // Thử mở luồng để kiểm tra định dạng trước khi lưu dữ liệu. Cả hai luồng tự đóng.
-                try (AudioInputStream ignored =
+                try (AudioInputStream audioInputStream =
                              AudioSystem.getAudioInputStream(new ByteArrayInputStream(bytes))) {
+                    audioInputStream.getFormat();
                     samples.put(sound, bytes);
                 }
             } catch (UnsupportedAudioFileException | IOException e) {

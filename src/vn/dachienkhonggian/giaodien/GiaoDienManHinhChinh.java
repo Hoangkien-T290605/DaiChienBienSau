@@ -10,7 +10,6 @@ import javax.swing.*;
 import java.util.List;
 import java.awt.image.BufferedImage;
 import java.awt.geom.Path2D;
-import java.awt.geom.RoundRectangle2D;
 
 /**
  * Kế thừa JPanel để vẽ menu, bảng điểm và hướng dẫn. Triển khai KeyListener để xử lý phím cùng với chuột.
