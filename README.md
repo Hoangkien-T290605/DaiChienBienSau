@@ -6,6 +6,14 @@
 
 Đại Chiến Biển Sâu là game bắn quái 2D dành cho máy tính, xây dựng bằng Java Swing/AWT. Người chơi điều khiển chiến cơ mèo, vượt qua 10 cấp quái biển và đối đầu Boss cuối. Điểm cao được lưu bằng SQLite.
 
+| Thư viện / API | Công dụng trong game |
+| --- | --- |
+| Java Swing (`javax.swing`) | Xây dựng cửa sổ, menu, giao diện và vòng lặp game. |
+| Java AWT (`java.awt`) | Xử lý bàn phím, chuột và va chạm giữa các đối tượng. |
+| Java 2D (`Graphics2D`) | Vẽ chiến cơ, quái cá, đạn, Boss và hiệu ứng đồ họa. |
+| JDBC (`java.sql`) | Kết nối Java với cơ sở dữ liệu. |
+| SQLite JDBC | Trình điều khiển kết nối cơ sở dữ liệu SQLite. |
+
 ## Gameplay
 
 - Người chơi bắt đầu với 3 mạng. Sau hai lần trúng đòn sẽ mất một mạng; sau khi hồi sinh có 10 giây bất tử.
@@ -83,7 +91,7 @@ DaiChienBienSau/
 ├── src/
 │   ├── KhoiDong.java
 │   ├── assets/                 # 38 ảnh PNG và 21 tệp âm thanh WAV
-│   └── vn/dachienkhonggian/
+│   └── vn/daichienbiensau/
 │       ├── dieukhien/          # Cấu hình và vòng đời ứng dụng
 │       ├── dieuphoi/           # Điều phối menu và gameplay
 │       ├── giaodien/           # Các màn hình Swing
@@ -107,7 +115,7 @@ powershell -ExecutionPolicy Bypass -File .\build-game.ps1
 java -jar .\DaiChienBienSau.jar
 ```
 
-Script biên dịch 30 tệp Java, sao chép tài nguyên và đóng gói SQLite JDBC vào JAR. Git bỏ qua thư mục bin, JAR được tạo, tệp điểm cao và cài đặt cá nhân. Chạy JAR từ cùng một thư mục để tiếp tục dùng dữ liệu cục bộ.
+Script biên dịch toàn bộ tệp Java trong `src/`, sao chép tài nguyên và đóng gói SQLite JDBC vào JAR. Git bỏ qua thư mục bin, JAR được tạo, tệp điểm cao và cài đặt cá nhân. Chạy JAR từ cùng một thư mục để tiếp tục dùng dữ liệu cục bộ.
 
 ## Đóng gói trên Windows
 
@@ -127,4 +135,5 @@ Nếu thư mục dự án có `diem_cao_tro_choi.db`, script sẽ đưa điểm 
 - Khi build, sao chép toàn bộ `src/assets/` vào `bin/assets/`.
 - Dùng JDK tương thích (Java 21 trở lên) và giữ SQLite JDBC trong `lib/`.
 - Bản source/JAR phát triển tiếp tục lưu database tương đối với thư mục làm việc; bản EXE lưu dữ liệu người dùng trong `%APPDATA%\DaiChienBienSau`.
-- Các thông số di chuyển, bắn, hồi chiêu và vật phẩm tập trung trong `CauHinhUngDung` và bộ điều phối gameplay.
+- Xem [hướng dẫn chỉnh gameplay](docs/ChinhGameplay.md) để tìm đúng thông số di chuyển, bắn, hồi chiêu và vật phẩm.
+- [Báo cáo Việt hóa](docs/VietHoa.md) liệt kê các tệp đã đổi và kết quả kiểm tra. [Bảng tra tên](docs/BangDoiTen.csv) giúp tìm lại định danh cũ.
